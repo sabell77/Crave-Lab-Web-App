@@ -1,0 +1,30 @@
+class ApiConstants {
+  // Update this single URL when deploying to live hosting
+  static const String baseUrl = 'http://localhost:8000/api';
+
+  // Core Health Check
+  static const String health = '$baseUrl/health.php';
+
+  // Auth & Profile
+  static const String login = '$baseUrl/auth/login.php';
+  static const String register = '$baseUrl/auth/register.php';
+  static const String logout = '$baseUrl/auth/logout.php';
+  static const String profile = '$baseUrl/auth/profile.php';
+
+  // Menu, Add-Ons & Combos
+  static const String menu = '$baseUrl/menu/index.php';
+  static const String addons = '$baseUrl/menu/addons.php';
+  static const String combos = '$baseUrl/combos/index.php';
+
+  // Cart & Checkout
+  static const String cart = '$baseUrl/cart/index.php';
+  static const String checkout = '$baseUrl/orders/checkout.php';
+
+  // Live Orders, POS, Runner & Admin
+  static const String orders = '$baseUrl/orders/index.php';
+  static const String verifyPin = '$baseUrl/orders/verify_pin.php';
+  static const String posCreate = '$baseUrl/pos/create.php';
+  static const String runnerOrders = '$baseUrl/runner/orders.php';
+  static const String adminStock = '$baseUrl/admin/stock.php';
+  static const String adminReports = '$baseUrl/admin/reports.php';
+}
