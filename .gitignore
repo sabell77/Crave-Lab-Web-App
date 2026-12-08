@@ -1,0 +1,11 @@
+# Private Backend Credentials
+backend/config/database.php
+backend/config/config.php
+.env
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
