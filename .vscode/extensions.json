@@ -1,0 +1,10 @@
+{
+  "recommendations": [
+    "Dart-Code.flutter",
+    "Dart-Code.dart-code",
+    "bmewburn.vscode-intelephense-client",
+    "cweijan.vscode-mysql-client2",
+    "humao.rest-client",
+    "eamodio.gitlens"
+  ]
+}

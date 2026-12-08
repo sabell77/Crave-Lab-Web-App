@@ -1,0 +1,17 @@
+### 1. Health Check & Database Connection
+GET http://localhost:8000/index.php
+
+### 2. Fetch Menu Catalog
+GET http://localhost:8000/api/catalog/menu.php
+
+### 3. Register New Customer (FR-AUTH-02)
+POST http://localhost:8000/api/auth/register.php
+Content-Type: application/json
+
+{
+  "name": "Victoria",
+  "email": "106646@siswa.unimas.my",
+  "phone_number": "0123456789",
+  "password": "password123",
+  "pdpa_consent": true
+}
