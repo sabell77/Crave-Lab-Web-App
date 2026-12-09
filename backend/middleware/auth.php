@@ -10,7 +10,7 @@ function requireAuth(array $allowedRoles = []): array
     }
 
     // FR-AUTH-11: 15 min timeout for Staff/Admin/Runner, 30 min for Customer
-    $timeout = ($_SESSION['role'] === 'Customer') ? 1800 : 900;
+    $timeout = ($_SESSION['role'] === 'customer') ? 1800 : 900;
     if (time() - $_SESSION['last_activity'] > $timeout) {
         session_unset();
         session_destroy();

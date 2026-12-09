@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
+
 import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/api_service.dart';
 import 'widgets/cravelab_app_bar.dart';
 
+import 'package:provider/provider.dart';
+
+import 'providers/auth_provider.dart';
+import 'screens/auth/login_screen.dart';
+import 'screens/auth/register_screen.dart';
+
 void main() {
-  runApp(const CraveLabApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => AuthProvider(),
+      child: const CraveLabApp(),
+    ),
+  );
 }
 
 class CraveLabApp extends StatelessWidget {
@@ -42,7 +54,15 @@ class CraveLabApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const BaselineStatusScreen(),
+      initialRoute: '/',
+      routes: {
+        '/': (context) => const LoginScreen(),
+        '/login': (context) => const LoginScreen(),
+        '/register': (context) =>
+            RegisterScreen(authProvider: context.read<AuthProvider>()),
+        '/home': (context) => const RoleHomeScreen(),
+        '/baseline': (context) => const BaselineStatusScreen(),
+      },
     );
   }
 }
@@ -124,6 +144,120 @@ class _BaselineStatusScreenState extends State<BaselineStatusScreen> {
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class RoleHomeScreen extends StatelessWidget {
+  const RoleHomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+
+    String pageTitle;
+    IconData pageIcon;
+
+    switch (auth.role) {
+      case 'admin':
+        pageTitle = 'Admin Dashboard';
+        pageIcon = Icons.admin_panel_settings;
+        break;
+
+      case 'crew':
+        pageTitle = 'POS Live Queue';
+        pageIcon = Icons.point_of_sale;
+        break;
+
+      case 'runner':
+        pageTitle = 'Runner Delivery Dashboard';
+        pageIcon = Icons.delivery_dining;
+        break;
+
+      case 'customer':
+        pageTitle = 'Customer Menu';
+        pageIcon = Icons.restaurant_menu;
+        break;
+
+      default:
+        pageTitle = 'Guest Menu';
+        pageIcon = Icons.coffee;
+    }
+
+    return Scaffold(
+      appBar: CraveLabAppBar(
+        subtitle: pageTitle,
+        actions: [
+          IconButton(
+            tooltip: auth.isAuthenticated ? 'Logout' : 'Login',
+            icon: Icon(auth.isAuthenticated ? Icons.logout : Icons.login),
+            onPressed: auth.isLoading
+                ? null
+                : () async {
+                    if (auth.isAuthenticated) {
+                      final success = await auth.logout();
+
+                      if (!context.mounted) return;
+
+                      if (!success) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              auth.errorMessage ?? 'Logout failed.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                    }
+
+                    if (!context.mounted) return;
+
+                    Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      '/login',
+                      (route) => false,
+                    );
+                  },
+          ),
+        ],
+      ),
+      body: Center(
+        child: Card(
+          margin: const EdgeInsets.all(24),
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(pageIcon, size: 64, color: AppColors.caramel),
+                const SizedBox(height: 20),
+                Text(
+                  pageTitle,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('Role: ${auth.role.toUpperCase()}'),
+                const SizedBox(height: 12),
+                Text(
+                  auth.isAuthenticated
+                      ? 'Authentication successful'
+                      : 'Browsing as guest',
+                  style: const TextStyle(color: AppColors.matcha),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Temporary screen for authentication testing.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           ),
         ),
