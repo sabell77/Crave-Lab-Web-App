@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/api_service.dart';
 import 'widgets/cravelab_app_bar.dart';
 
-import 'package:provider/provider.dart';
-
 import 'providers/auth_provider.dart';
+import 'providers/catalog_provider.dart';
+
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
+import 'screens/customer/menu_screen.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => AuthProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => CatalogProvider()),
+      ],
       child: const CraveLabApp(),
     ),
   );
@@ -87,12 +92,17 @@ class _BaselineStatusScreenState extends State<BaselineStatusScreen> {
   Future<void> _checkBackendHealth() async {
     try {
       final res = await ApiService.get('${ApiConstants.baseUrl}/health.php');
+
+      if (!mounted) return;
+
       setState(() {
         _isConnected = res['db_connected'] == true;
         _statusMessage =
             'Connected to MySQL (${res['menu_count']} prototype items loaded)';
       });
     } catch (e) {
+      if (!mounted) return;
+
       setState(() {
         _isConnected = false;
         _statusMessage = 'Backend offline: $e';
@@ -159,6 +169,11 @@ class RoleHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
 
+    // Public guests and registered customers access the public menu.
+    if (auth.isGuest || auth.isCustomer) {
+      return const MenuScreen();
+    }
+
     String pageTitle;
     IconData pageIcon;
 
@@ -178,14 +193,9 @@ class RoleHomeScreen extends StatelessWidget {
         pageIcon = Icons.delivery_dining;
         break;
 
-      case 'customer':
-        pageTitle = 'Customer Menu';
-        pageIcon = Icons.restaurant_menu;
-        break;
-
       default:
-        pageTitle = 'Guest Menu';
-        pageIcon = Icons.coffee;
+        pageTitle = 'Dashboard';
+        pageIcon = Icons.dashboard;
     }
 
     return Scaffold(
@@ -193,29 +203,23 @@ class RoleHomeScreen extends StatelessWidget {
         subtitle: pageTitle,
         actions: [
           IconButton(
-            tooltip: auth.isAuthenticated ? 'Logout' : 'Login',
-            icon: Icon(auth.isAuthenticated ? Icons.logout : Icons.login),
+            tooltip: 'Logout',
+            icon: const Icon(Icons.logout),
             onPressed: auth.isLoading
                 ? null
                 : () async {
-                    if (auth.isAuthenticated) {
-                      final success = await auth.logout();
-
-                      if (!context.mounted) return;
-
-                      if (!success) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              auth.errorMessage ?? 'Logout failed.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                    }
+                    final success = await auth.logout();
 
                     if (!context.mounted) return;
+
+                    if (!success) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(auth.errorMessage ?? 'Logout failed.'),
+                        ),
+                      );
+                      return;
+                    }
 
                     Navigator.pushNamedAndRemoveUntil(
                       context,
@@ -246,11 +250,9 @@ class RoleHomeScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text('Role: ${auth.role.toUpperCase()}'),
                 const SizedBox(height: 12),
-                Text(
-                  auth.isAuthenticated
-                      ? 'Authentication successful'
-                      : 'Browsing as guest',
-                  style: const TextStyle(color: AppColors.matcha),
+                const Text(
+                  'Authentication successful',
+                  style: TextStyle(color: AppColors.matcha),
                 ),
                 const SizedBox(height: 20),
                 const Text(

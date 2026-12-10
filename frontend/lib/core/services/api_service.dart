@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:http/browser_client.dart';
+
+import 'api_client_factory.dart'
+    if (dart.library.js_interop) 'api_client_factory_web.dart'
+    as client_factory;
+
 import 'package:http/http.dart' as http;
 
 typedef JsonMap = Map<String, dynamic>;
@@ -16,35 +20,37 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static final http.Client _client = BrowserClient()..withCredentials = true;
+  static final http.Client _client = client_factory.createApiClient();
+
   static const Duration _timeout = Duration(seconds: 15);
 
   static Map<String, String> get _defaultHeaders => const {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      };
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+  };
 
   static Uri _buildUri(String url, [JsonMap? queryParams]) {
     final uri = Uri.parse(url);
+
     if (queryParams == null || queryParams.isEmpty) {
       return uri;
     }
+
     final mergedParams = <String, String>{
       ...uri.queryParameters,
       for (final entry in queryParams.entries)
         if (entry.value != null) entry.key: entry.value.toString(),
     };
+
     return uri.replace(queryParameters: mergedParams);
   }
 
-  static Future<JsonMap> get(
-    String url, {
-    JsonMap? queryParams,
-  }) async {
+  static Future<JsonMap> get(String url, {JsonMap? queryParams}) async {
     try {
       final response = await _client
           .get(_buildUri(url, queryParams), headers: _defaultHeaders)
           .timeout(_timeout);
+
       return _decodeResponse(response);
     } on TimeoutException {
       throw ApiException(408, 'Server request timed out. Please try again.');
@@ -54,10 +60,7 @@ class ApiService {
     }
   }
 
-  static Future<JsonMap> post(
-    String url, [
-    JsonMap body = const {},
-  ]) async {
+  static Future<JsonMap> post(String url, [JsonMap body = const {}]) async {
     try {
       final response = await _client
           .post(
@@ -66,6 +69,7 @@ class ApiService {
             body: jsonEncode(body),
           )
           .timeout(_timeout);
+
       return _decodeResponse(response);
     } on TimeoutException {
       throw ApiException(408, 'Server request timed out. Please try again.');
@@ -75,18 +79,12 @@ class ApiService {
     }
   }
 
-  static Future<JsonMap> put(
-    String url, [
-    JsonMap body = const {},
-  ]) async {
+  static Future<JsonMap> put(String url, [JsonMap body = const {}]) async {
     try {
       final response = await _client
-          .put(
-            Uri.parse(url),
-            headers: _defaultHeaders,
-            body: jsonEncode(body),
-          )
+          .put(Uri.parse(url), headers: _defaultHeaders, body: jsonEncode(body))
           .timeout(_timeout);
+
       return _decodeResponse(response);
     } on TimeoutException {
       throw ApiException(408, 'Server request timed out. Please try again.');
@@ -109,6 +107,7 @@ class ApiService {
             body: body != null ? jsonEncode(body) : null,
           )
           .timeout(_timeout);
+
       return _decodeResponse(response);
     } on TimeoutException {
       throw ApiException(408, 'Server request timed out. Please try again.');
@@ -123,6 +122,7 @@ class ApiService {
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return {'status': 'ok'};
       }
+
       throw ApiException(
         response.statusCode,
         'Empty server response (${response.statusCode})',
@@ -130,8 +130,10 @@ class ApiService {
     }
 
     JsonMap data;
+
     try {
       final decoded = jsonDecode(response.body);
+
       if (decoded is JsonMap) {
         data = decoded;
       } else {
