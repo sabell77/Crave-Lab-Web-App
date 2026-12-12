@@ -12,9 +12,9 @@ class ApiConstants {
   static const String profile = '$baseUrl/auth/profile.php';
 
   // Menu, Add-Ons & Combos
-  static const String menu = '$baseUrl/menu/index.php';
-  static const String addons = '$baseUrl/menu/addons.php';
-  static const String combos = '$baseUrl/combos/index.php';
+  static const String menu = '$baseUrl/catalog/menu.php';
+  static const String addons = '$baseUrl/catalog/addons.php';
+  static const String combos = '$baseUrl/catalog/combos.php';
 
   // Cart & Checkout
   static const String cart = '$baseUrl/cart/index.php';

@@ -1,15 +1,15 @@
+
 USE cravelab_db;
 
-SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE order_items;
-TRUNCATE TABLE orders;
-TRUNCATE TABLE combo_items;
-TRUNCATE TABLE combos;
-TRUNCATE TABLE addons;
-TRUNCATE TABLE menu_items;
-TRUNCATE TABLE loyalty_accounts;
-TRUNCATE TABLE users;
-SET FOREIGN_KEY_CHECKS = 1;
+-- Clear existing records in foreign-key dependency order
+DELETE FROM order_items;
+DELETE FROM orders;
+DELETE FROM combo_items;
+DELETE FROM combos;
+DELETE FROM addons;
+DELETE FROM menu_items;
+DELETE FROM loyalty_accounts;
+DELETE FROM users;
 
 -- 1. Seed Exact 26 Menu Items from Hi-Fi Prototype
 INSERT INTO menu_items (item_id, name, category, temperature, price, description, is_available) VALUES
