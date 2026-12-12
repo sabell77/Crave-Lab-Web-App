@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/api_service.dart';
-import 'widgets/cravelab_app_bar.dart';
-
-import 'package:provider/provider.dart';
-
 import 'providers/auth_provider.dart';
+import 'providers/member_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
+import 'screens/customer/profile_screen.dart';
+import 'services/member_service.dart';
+import 'widgets/cravelab_app_bar.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => AuthProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider<MemberProvider>(
+          create: (_) => MemberProvider(HttpMemberService()),
+        ),
+      ],
       child: const CraveLabApp(),
     ),
   );
@@ -141,6 +147,18 @@ class _BaselineStatusScreenState extends State<BaselineStatusScreen> {
                     onPressed: _checkBackendHealth,
                     icon: const Icon(Icons.refresh, size: 18),
                     label: const Text('Re-test API Connection'),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ProfileScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.person_outline, size: 18),
+                    label: const Text('Open Member Dashboard'),
                   ),
                 ],
               ),
