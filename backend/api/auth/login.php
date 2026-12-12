@@ -38,7 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 // Accept JSON requests only
 if (strtolower(trim(explode(
-    ';', $_SERVER['CONTENT_TYPE'] ?? ''
+    ';',
+    $_SERVER['CONTENT_TYPE'] ?? ''
 )[0])) !== 'application/json') {
     respond(415, [
         'status' => 'error',
@@ -71,10 +72,12 @@ if (!is_string($email) || !is_string($password)) {
 $email = strtolower(trim($email));
 
 // Validate email and password
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)
+if (
+    !filter_var($email, FILTER_VALIDATE_EMAIL)
     || strlen($email) > 120
     || $password === ''
-    || strlen($password) > 72) {
+    || strlen($password) > 72
+) {
 
     respond(400, [
         'status' => 'error',
@@ -228,10 +231,9 @@ try {
             'role' => $user['role'],
             'referral_code' => $user['referral_code'],
             'default_delivery_location' =>
-                $user['default_delivery_location']
+            $user['default_delivery_location']
         ]
     ]);
-
 } catch (Throwable $e) {
 
     if ($pdo->inTransaction()) {
