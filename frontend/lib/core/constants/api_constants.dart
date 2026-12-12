@@ -27,4 +27,9 @@ class ApiConstants {
   static const String runnerOrders = '$baseUrl/runner/orders.php';
   static const String adminStock = '$baseUrl/admin/stock.php';
   static const String adminReports = '$baseUrl/admin/reports.php';
+
+  // Member Dashboard, Profile & Loyalty
+  static const String memberProfile = '$baseUrl/member/profile.php';
+  static const String memberOrders = '$baseUrl/member/orders.php';
+  static const String memberLoyalty = '$baseUrl/member/loyalty.php';
 }

@@ -7,7 +7,9 @@ header('Vary: Origin');
 header('Content-Type: application/json; charset=UTF-8');
 
 if ($origin !== '') {
-    if ($origin !== ALLOWED_ORIGIN) {
+    $isLocalhost = preg_match('/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/', $origin) === 1;
+
+    if ($origin !== ALLOWED_ORIGIN && !$isLocalhost) {
         http_response_code(403);
 
         echo json_encode([
