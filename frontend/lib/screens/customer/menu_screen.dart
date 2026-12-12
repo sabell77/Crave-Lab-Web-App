@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/cart_item_model.dart';
 import '../../models/menu_item_model.dart';
+import '../../providers/cart_provider.dart';
 import '../../providers/catalog_provider.dart';
+import 'cart_screen.dart';
 import 'item_customise_screen.dart';
 import 'combo_screen.dart';
 
@@ -43,12 +46,14 @@ class _MenuScreenState extends State<MenuScreen> {
 
     if (!mounted || result == null) return;
 
+    context.read<CartProvider>().add(CartItem.fromCustomiser(result));
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '${result['item_name']} customised successfully. '
+            '${result['item_name']} added to cart. '
             'Total: RM ${(result['total_price'] as num).toStringAsFixed(2)}',
           ),
           backgroundColor: const Color(0xFF21150F),
@@ -86,6 +91,18 @@ class _MenuScreenState extends State<MenuScreen> {
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
               ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Cart',
+            icon: Badge.count(
+              count: context.watch<CartProvider>().items.length,
+              isLabelVisible: context.watch<CartProvider>().items.isNotEmpty,
+              child: const Icon(Icons.shopping_cart_outlined),
+            ),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const CartScreen()),
             ),
           ),
           const SizedBox(width: 8),
