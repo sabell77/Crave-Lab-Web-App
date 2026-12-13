@@ -120,8 +120,9 @@ class MemberProvider extends ChangeNotifier {
     required String phone,
     String? defaultLocation,
   }) async {
-    if (_saving)
+    if (_saving) {
       return const ProfileSaveResult.failure('Saving is already in progress.');
+    }
     _saving = true;
     _notify();
 

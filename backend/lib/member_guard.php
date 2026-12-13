@@ -28,6 +28,23 @@ function require_member(): int
     return (int) $userId;
 }
 
+function require_admin(): int
+{
+    start_session_once();
+
+    $userId = $_SESSION['user_id'] ?? null;
+    if ($userId === null || !is_numeric($userId) || (int) $userId <= 0) {
+        fail(401, 'not_logged_in', 'Please log in to continue.');
+    }
+
+    $role = strtolower((string) ($_SESSION['role'] ?? ''));
+    if ($role !== 'admin') {
+        fail(403, 'forbidden', 'Admin access is required.');
+    }
+
+    return (int) $userId;
+}
+
 function get_pdo(): PDO
 {
     static $cached = null;

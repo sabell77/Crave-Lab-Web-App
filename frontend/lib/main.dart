@@ -13,6 +13,7 @@ import 'screens/customer/menu_screen.dart';
 import 'screens/customer/profile_screen.dart';
 import 'services/member_service.dart';
 import 'widgets/cravelab_app_bar.dart';
+import 'screens/admin/admin_dashboard_screen.dart';
 
 void main() {
   runApp(
@@ -195,9 +196,7 @@ class RoleHomeScreen extends StatelessWidget {
 
     switch (auth.role) {
       case 'admin':
-        pageTitle = 'Admin Dashboard';
-        pageIcon = Icons.admin_panel_settings;
-        break;
+        return const AdminDashboardScreen();
 
       case 'crew':
         pageTitle = 'POS Live Queue';

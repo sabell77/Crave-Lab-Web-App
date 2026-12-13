@@ -59,8 +59,9 @@ String? normalizeMyPhone(String input) {
 String? validateName(String? value) {
   final name = (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
   if (name.isEmpty) return 'Please enter your name.';
-  if (name.length < 2 || name.length > 80)
+  if (name.length < 2 || name.length > 80) {
     return 'Name must be 2 to 80 characters.';
+  }
   if (!_nameChars.hasMatch(name)) {
     return "Name can only contain letters, spaces and . ' -";
   }
