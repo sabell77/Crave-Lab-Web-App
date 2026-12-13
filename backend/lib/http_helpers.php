@@ -6,11 +6,19 @@ require_once __DIR__ . '/../config/config.php';
 
 function emit_cors_headers(): void
 {
-    $origin = defined('ALLOWED_ORIGIN') ? ALLOWED_ORIGIN : 'http://localhost:8080';
+    $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (preg_match('/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/', $requestOrigin)) {
+        $origin = $requestOrigin;
+    } elseif (defined('ALLOWED_ORIGIN') && ALLOWED_ORIGIN !== '') {
+        $origin = ALLOWED_ORIGIN;
+    } else {
+        $origin = 'http://localhost:8000';
+    }
+
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
-    header('Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, Accept');
+    header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Accept, Authorization, X-Requested-With');
 }
 
 function send_json(int $status, array $body): void

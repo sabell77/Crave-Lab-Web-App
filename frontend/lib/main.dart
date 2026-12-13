@@ -9,6 +9,7 @@ import 'providers/cart_provider.dart';
 import 'providers/catalog_provider.dart';
 import 'providers/member_provider.dart';
 import 'providers/order_provider.dart';
+import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/customer/menu_screen.dart';
@@ -199,9 +200,7 @@ class RoleHomeScreen extends StatelessWidget {
 
     switch (auth.role) {
       case 'admin':
-        pageTitle = 'Admin Dashboard';
-        pageIcon = Icons.admin_panel_settings;
-        break;
+        return const AdminDashboardScreen();
 
       case 'crew':
         pageTitle = 'POS Live Queue';
@@ -286,4 +285,4 @@ class RoleHomeScreen extends StatelessWidget {
       ),
     );
   }
-}
+}

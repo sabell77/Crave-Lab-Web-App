@@ -82,8 +82,9 @@ class HttpMemberService implements MemberService {
     Map<String, dynamic> body;
     try {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! Map<String, dynamic>)
+      if (decoded is! Map<String, dynamic>) {
         throw const FormatException('not an object');
+      }
       body = decoded;
     } catch (_) {
       throw MemberApiException(
@@ -217,9 +218,10 @@ class MockMemberService implements MemberService {
     final errors = <String, String>{};
     final nameError = validateName(name);
     if (nameError != null) errors['name'] = nameError;
-    if (normalized == null)
+    if (normalized == null) {
       errors['phone'] =
           'Enter a valid Malaysian mobile number, e.g. 012-3456789.';
+    }
     final locationError = validateLocation(defaultLocation);
     if (locationError != null) errors['default_location'] = locationError;
     if (errors.isEmpty && normalized == '+60111111111') {
