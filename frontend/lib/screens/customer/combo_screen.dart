@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/cart_item_model.dart';
+import '../../providers/cart_provider.dart';
+
 import '../../providers/catalog_provider.dart';
 import '../../models/combo_model.dart';
 import 'combo_customise_screen.dart';
@@ -46,6 +49,8 @@ class _ComboScreenState extends State<ComboScreen> {
 
     if (!mounted || result == null) return;
 
+    context.read<CartProvider>().add(CartItem.fromCustomiser(result));
+
     final comboName = result['combo_name'] as String;
     final totalPrice = (result['total_price'] as num).toDouble();
 
@@ -54,7 +59,7 @@ class _ComboScreenState extends State<ComboScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '$comboName customised successfully. '
+            '$comboName added to cart. '
             'Total: RM ${totalPrice.toStringAsFixed(2)}',
           ),
           backgroundColor: const Color(0xFF21150F),

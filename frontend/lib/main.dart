@@ -5,15 +5,17 @@ import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/api_service.dart';
 import 'providers/auth_provider.dart';
+import 'providers/cart_provider.dart';
 import 'providers/catalog_provider.dart';
 import 'providers/member_provider.dart';
+import 'providers/order_provider.dart';
+import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/customer/menu_screen.dart';
 import 'screens/customer/profile_screen.dart';
 import 'services/member_service.dart';
 import 'widgets/cravelab_app_bar.dart';
-import 'screens/admin/admin_dashboard_screen.dart';
 
 void main() {
   runApp(
@@ -21,6 +23,8 @@ void main() {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => CatalogProvider()),
+        ChangeNotifierProvider(create: (_) => CartProvider()),
+        ChangeNotifierProvider(create: (_) => OrderProvider()),
         ChangeNotifierProvider<MemberProvider>(
           create: (_) => MemberProvider(HttpMemberService()),
         ),
