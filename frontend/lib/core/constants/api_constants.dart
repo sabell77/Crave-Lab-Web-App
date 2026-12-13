@@ -19,6 +19,7 @@ class ApiConstants {
   // Cart & Checkout
   static const String cart = '$baseUrl/cart/index.php';
   static const String checkout = '$baseUrl/orders/checkout.php';
+  static const String orderStatus = '$baseUrl/orders/status.php';
 
   // Live Orders, POS, Runner & Admin
   static const String orders = '$baseUrl/orders/index.php';
