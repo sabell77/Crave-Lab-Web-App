@@ -32,7 +32,7 @@ class OrderProvider extends ChangeNotifier {
     required bool paymentSucceeded,
     required String fulfillment,
     required String dropOffLocation,
-    required List> items,
+    required List items,
   }) async {
     if (_isPlacing) return null;
     _isPlacing = true;
