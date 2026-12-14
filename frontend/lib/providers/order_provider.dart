@@ -73,23 +73,26 @@ class OrderProvider extends ChangeNotifier {
         queryParams: {'page': 1, 'per_page': 5},
       );
       final rawOrders = (response['orders'] as List? ?? const []);
-      OrderModel? latestActive;
+      int? activeId;
 
       for (final item in rawOrders) {
-        final candidate = OrderModel.fromJson(
-          Map<String, dynamic>.from(item as Map),
-        );
-        if (!candidate.isFinished) {
-          latestActive = candidate;
-          break;
+        final map = Map<String, dynamic>.from(item as Map);
+        final status = (map['order_status'] ?? map['status'] ?? '')
+            .toString()
+            .trim();
+        if (status.isNotEmpty &&
+            status != 'Completed' &&
+            status != 'Cancelled') {
+          activeId = int.tryParse('${map['order_id'] ?? map['id'] ?? ''}');
+          if (activeId != null) break;
         }
       }
 
-      if (latestActive != null) {
-        _order = latestActive;
-        notifyListeners();
-        if (_watchedId != latestActive.orderId) {
-          startPolling(latestActive.orderId);
+      if (activeId != null) {
+        if (_watchedId != activeId || _order == null) {
+          startPolling(activeId);
+        } else {
+          await refresh();
         }
       } else if (_order != null && _order!.isFinished) {
         stopPolling();
