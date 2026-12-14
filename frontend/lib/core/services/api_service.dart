@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'api_client_factory.dart'
-    if (dart.library.js_interop) 'api_client_factory_web.dart'
-    as client_factory;
+if (dart.library.js_interop) 'api_client_factory_web.dart'
+as client_factory;
 
 import 'package:http/http.dart' as http;
 
@@ -64,10 +64,10 @@ class ApiService {
     try {
       final response = await _client
           .post(
-            Uri.parse(url),
-            headers: _defaultHeaders,
-            body: jsonEncode(body),
-          )
+        Uri.parse(url),
+        headers: _defaultHeaders,
+        body: jsonEncode(body),
+      )
           .timeout(_timeout);
 
       return _decodeResponse(response);
@@ -95,17 +95,17 @@ class ApiService {
   }
 
   static Future<JsonMap> delete(
-    String url, {
-    JsonMap? queryParams,
-    JsonMap? body,
-  }) async {
+      String url, {
+        JsonMap? queryParams,
+        JsonMap? body,
+      }) async {
     try {
       final response = await _client
           .delete(
-            _buildUri(url, queryParams),
-            headers: _defaultHeaders,
-            body: body != null ? jsonEncode(body) : null,
-          )
+        _buildUri(url, queryParams),
+        headers: _defaultHeaders,
+        body: body != null ? jsonEncode(body) : null,
+      )
           .timeout(_timeout);
 
       return _decodeResponse(response);
@@ -148,13 +148,21 @@ class ApiService {
 
     if (response.statusCode >= 200 &&
         response.statusCode < 300 &&
-        data['status'] != 'error') {
+        data['status'] != 'error' &&
+        data['success'] != false) {
       return data;
     }
 
+    final nestedError = data['error'];
+    final nestedMessage = nestedError is Map
+        ? nestedError['message']?.toString()
+        : null;
+
     throw ApiException(
       response.statusCode,
-      data['message']?.toString() ?? 'Request failed (${response.statusCode})',
+      data['message']?.toString() ??
+          nestedMessage ??
+          'Request failed (${response.statusCode})',
     );
   }
 }
