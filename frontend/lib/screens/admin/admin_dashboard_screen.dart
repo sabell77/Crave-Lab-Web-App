@@ -2,13 +2,15 @@ import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:web/web.dart' as web;
 
+import '../../../providers/auth_provider.dart';
 import '../../../services/admin_api_service.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key, AdminApiService? apiService})
-    : _api = apiService;
+      : _api = apiService;
 
   final AdminApiService? _api;
 
@@ -23,6 +25,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   static const Color _borderSoft = Color(0xFFE7DFD5);
   static const Color _textMuted = Color(0xFF6E6259);
   static const Color _greenStock = Color(0xFF2E7D32);
+
+  static const _fallbackReconciliationRows = [
+    {
+      'order_id': '#CL-8842',
+      'channel': 'ONLINE',
+      'customer': 'Victoria Natasha',
+      'payment_provider': "Touch 'n Go eWallet",
+      'total': '19.60',
+      'status': 'Ready for Pickup',
+    },
+    {
+      'order_id': '#CL-8841',
+      'channel': 'ONLINE',
+      'customer': 'Aiman Hakim',
+      'payment_provider': 'DuitNow QR',
+      'total': '23.50',
+      'status': 'Ready for Delivery',
+    },
+    {
+      'order_id': '#CL-8840',
+      'channel': 'WALK-IN',
+      'customer': 'Walk-In Counter #14',
+      'payment_provider': 'Cash',
+      'total': '18.00',
+      'status': 'Ready for Pickup',
+    },
+  ];
 
   bool _isSoldOut(dynamic row) {
     if (row is Map<String, dynamic>) {
@@ -82,7 +111,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
     setState(() {
       _statusMessage =
-          'Downloaded cravelab_reconciliation.csv ($activeItems active of $totalItems items).';
+      'Downloaded cravelab_reconciliation.csv ($activeItems active of $totalItems items).';
     });
   }
 
@@ -105,6 +134,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _loading = false;
   String? _statusMessage;
   Map<String, dynamic> _summary = {};
+  List<dynamic> _reconciliationOrders = [];
   List<dynamic> _menuItems = [];
   List<dynamic> _members = [];
   final _broadcasts = [
@@ -148,6 +178,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     super.dispose();
   }
 
+  Future<void> _handleLogout() async {
+    final auth = context.read<AuthProvider>();
+    final success = await auth.logout();
+    if (!mounted) return;
+    if (success) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.errorMessage ?? 'Unable to log out.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _loadAllAdminData() async {
     setState(() {
       _loading = true;
@@ -161,9 +206,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ]);
       if (!mounted) return;
       final reportData = results[0];
+      final summaryMap =
+          (reportData['summary'] as Map<String, dynamic>?) ?? reportData;
+      final rawOrders =
+          reportData['orders'] ??
+              reportData['reconciliation'] ??
+              summaryMap['recent_orders'];
+
       setState(() {
-        _summary =
-            (reportData['summary'] as Map<String, dynamic>?) ?? reportData;
+        _summary = summaryMap;
+        _reconciliationOrders = rawOrders is List ? rawOrders : [];
         _menuItems = results[1];
         _members = results[2];
       });
@@ -236,7 +288,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _auditEntries.insert(0, {
           'badge': 'Menu Item',
           'detail':
-              'Created "$name" in $category (RM ${price.toStringAsFixed(2)})',
+          'Created "$name" in $category (RM ${price.toStringAsFixed(2)})',
           'meta': 'Store Manager (Admin) • Just now',
         });
       });
@@ -268,11 +320,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       if (!mounted) return;
       setState(() {
         _statusMessage =
-            'Updated "$name" to ${nextAvailable == 1 ? 'IN STOCK' : 'SOLD OUT'}.';
+        'Updated "$name" to ${nextAvailable == 1 ? 'IN STOCK' : 'SOLD OUT'}.';
         _auditEntries.insert(0, {
           'badge': 'Stock Toggle',
           'detail':
-              'Marked "$name" as ${nextAvailable == 1 ? 'In Stock' : 'Sold Out'}',
+          'Marked "$name" as ${nextAvailable == 1 ? 'In Stock' : 'Sold Out'}',
           'meta': 'Store Manager (Admin) • Just now',
         });
       });
@@ -303,6 +355,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLoggingOut = context.watch<AuthProvider>().isLoading;
     final netSales =
         _summary['total_revenue'] ?? _summary['net_sales'] ?? '0.00';
     final totalOrders = _summary['total_orders'] ?? 0;
@@ -378,6 +431,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   icon: const Icon(Icons.download, size: 16),
                   label: const Text('Export Reconciliation CSV'),
                 ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: isLoggingOut ? null : _handleLogout,
+                  icon: const Icon(
+                    Icons.logout_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  label: const Text(
+                    'Logout',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -385,129 +454,455 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
-                    padding: const EdgeInsets.all(20),
-                    children: [
-                      _buildTabDropdown(),
-                      const SizedBox(height: 18),
-                      if (_statusMessage != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _borderSoft),
-                          ),
-                          child: Text(_statusMessage!),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final cardWidth = constraints.maxWidth > 900
-                              ? (constraints.maxWidth - 48) / 4
-                              : constraints.maxWidth > 550
-                              ? (constraints.maxWidth - 16) / 2
-                              : constraints.maxWidth;
-                          return Wrap(
-                            spacing: 16,
-                            runSpacing: 16,
-                            children: [
-                              _buildKpiCard(
-                                width: cardWidth,
-                                label: 'DAILY NET SALES',
-                                value: 'RM $netSales',
-                                subtext: 'Live summary',
-                                valueColor: _espressoDark,
-                                subColor: _greenStock,
-                              ),
-                              _buildKpiCard(
-                                width: cardWidth,
-                                label: 'TOTAL ORDERS TODAY',
-                                value: '$totalOrders',
-                                subtext: 'Online Order + Walk-In POS',
-                                valueColor: _espressoDark,
-                                subColor: _textMuted,
-                              ),
-                              _buildKpiCard(
-                                width: cardWidth,
-                                label: 'NUMBER OF MENU',
-                                value: '$activeItemsCount Item(s)',
-                                subtext: 'Available in stock',
-                                valueColor: _accentOrange,
-                                subColor: _textMuted,
-                              ),
-                              _buildKpiCard(
-                                width: cardWidth,
-                                label: 'SOLD-OUT',
-                                value: '$soldOutCount Item(s)',
-                                subtext: 'Out of Sale',
-                                valueColor: const Color(0xFFD93025),
-                                subColor: _textMuted,
-                              ),
-                              const Divider(height: 20),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                      if (_selectedTab == 0) _buildSalesAndPinPanel(),
-                      if (_selectedTab == 1) _buildMenuAndStockPanel(),
-                      if (_selectedTab == 2) _buildWebPushPanel(),
-                      if (_selectedTab == 3) _buildAuditLogsPanel(),
-                    ],
+              padding: const EdgeInsets.all(20),
+              children: [
+                _buildTabButtons(),
+                const SizedBox(height: 18),
+                if (_statusMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _borderSoft),
+                    ),
+                    child: Text(_statusMessage!),
                   ),
+                  const SizedBox(height: 16),
+                ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cardWidth = constraints.maxWidth > 900
+                        ? (constraints.maxWidth - 48) / 4
+                        : constraints.maxWidth > 550
+                        ? (constraints.maxWidth - 16) / 2
+                        : constraints.maxWidth;
+                    return Wrap(
+                      spacing: 16,
+                      runSpacing: 16,
+                      children: [
+                        _buildKpiCard(
+                          width: cardWidth,
+                          label: 'DAILY NET SALES',
+                          value: 'RM $netSales',
+                          subtext: 'Live summary',
+                          valueColor: _espressoDark,
+                          subColor: _greenStock,
+                        ),
+                        _buildKpiCard(
+                          width: cardWidth,
+                          label: 'TOTAL ORDERS TODAY',
+                          value: '$totalOrders',
+                          subtext: 'Online Order + Walk-In POS',
+                          valueColor: _espressoDark,
+                          subColor: _textMuted,
+                        ),
+                        _buildKpiCard(
+                          width: cardWidth,
+                          label: 'NUMBER OF MENU',
+                          value: '$activeItemsCount Item(s)',
+                          subtext: 'Available in stock',
+                          valueColor: _accentOrange,
+                          subColor: _textMuted,
+                        ),
+                        _buildKpiCard(
+                          width: cardWidth,
+                          label: 'SOLD-OUT',
+                          value: '$soldOutCount Item(s)',
+                          subtext: 'Out of Sale',
+                          valueColor: const Color(0xFFD93025),
+                          subColor: _textMuted,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 20),
+                if (_selectedTab == 0) _buildSalesAndPinPanel(),
+                if (_selectedTab == 1) _buildReconciliationCard(),
+                if (_selectedTab == 2) _buildMenuAndStockPanel(),
+                if (_selectedTab == 3) _buildWebPushPanel(),
+                if (_selectedTab == 4) _buildAuditLogsPanel(),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTabDropdown() {
-    const tabLabels = [
-      'Verifications & Members',
-      'Stock ',
-      'CraveLab Promotions',
-      'Audit Logs',
+  Widget _buildTabButtons() {
+    const tabs = [
+      (label: 'Verifications & Members', icon: Icons.verified_user_outlined),
+      (label: 'Reconciliation', icon: Icons.receipt_long_outlined),
+      (label: 'Stock', icon: Icons.inventory_2_outlined),
+      (label: 'CraveLab Promotions', icon: Icons.campaign_outlined),
+      (label: 'Audit Logs', icon: Icons.history_outlined),
     ];
 
-    return SizedBox(
-      width: 320,
-      child: DropdownButtonFormField<int>(
-        initialValue: _selectedTab,
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 12,
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: List.generate(tabs.length, (index) {
+          final tab = tabs[index];
+          final isSelected = _selectedTab == index;
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: InkWell(
+              onTap: () => setState(() => _selectedTab = index),
+              borderRadius: BorderRadius.circular(999),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected ? _espressoDark : Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: isSelected ? _espressoDark : _borderSoft,
+                    width: 1.2,
+                  ),
+                  boxShadow: isSelected
+                      ? const [
+                    BoxShadow(
+                      color: Color(0x141A120B),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ]
+                      : null,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      tab.icon,
+                      size: 18,
+                      color: isSelected ? Colors.white : _textMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      tab.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isSelected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: isSelected ? Colors.white : _espressoDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildReconciliationCard() {
+    final List<dynamic> rows = _reconciliationOrders.isNotEmpty
+        ? _reconciliationOrders
+        : _fallbackReconciliationRows;
+    final unmatchedCount = _summary['unmatched_callbacks'] ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _borderSoft),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A1A120B),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _borderSoft),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              const Text(
+                'Daily Order & Payment Gateway Reconciliation (FR-ADM-13)',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: _espressoDark,
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: _greenStock,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$unmatchedCount Unmatched Gateway Callbacks',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _greenStock,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _espressoDark),
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tableWidth = constraints.maxWidth < 780
+                  ? 780.0
+                  : constraints.maxWidth;
+
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: tableWidth,
+                  child: Column(
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                'ORDER ID',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                'CHANNEL',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                'CUSTOMER',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                'PAYMENT PROVIDER',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                'TOTAL (MYR)',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                'STATUS',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: _borderSoft),
+                      for (int i = 0; i < rows.length; i++) ...[
+                        _buildReconciliationRow(rows[i]),
+                        if (i < rows.length - 1)
+                          const Divider(height: 1, color: _borderSoft),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-        ),
-        items: List.generate(
-          tabLabels.length,
-          (index) => DropdownMenuItem<int>(
-            value: index,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReconciliationRow(dynamic rawRow) {
+    final map = rawRow is Map<String, dynamic>
+        ? rawRow
+        : rawRow is Map
+        ? Map<String, dynamic>.from(rawRow)
+        : <String, dynamic>{};
+
+    final rawCode = (map['order_id'] ?? map['order_code'] ?? '#CL-0000')
+        .toString();
+    final orderId = rawCode.startsWith('#') ? rawCode : '#$rawCode';
+    final channel =
+    (map['channel'] ?? map['order_source'] ?? 'ONLINE')
+        .toString()
+        .toUpperCase();
+    final customer =
+    (map['customer'] ??
+        map['customer_name'] ??
+        map['full_name'] ??
+        'Walk-In Counter')
+        .toString();
+    final provider =
+    (map['payment_provider'] ?? map['payment_method'] ?? 'Cash')
+        .toString();
+    final rawTotal = map['total'] ?? map['total_amount'] ?? '0.00';
+    final numericTotal = double.tryParse(rawTotal.toString());
+    final formattedTotal = numericTotal != null
+        ? 'RM ${numericTotal.toStringAsFixed(2)}'
+        : rawTotal.toString().startsWith('RM')
+        ? rawTotal.toString()
+        : 'RM $rawTotal';
+    final status =
+    (map['status'] ?? map['order_status'] ?? 'Ready for Pickup').toString();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
             child: Text(
-              tabLabels[index],
+              orderId,
               style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
                 color: _espressoDark,
-                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        ),
-        onChanged: (value) {
-          if (value != null) {
-            setState(() => _selectedTab = value);
-          }
-        },
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5EFE6),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  channel,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: _espressoDark,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              customer,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: _espressoDark,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              provider,
+              style: const TextStyle(
+                fontSize: 13,
+                color: _espressoDark,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              formattedTotal,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: _accentOrange,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD3F5E1),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  status,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1E7E34),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -691,10 +1086,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   items: _menuCategories
                       .map(
                         (cat) => DropdownMenuItem<String>(
-                          value: cat,
-                          child: Text(cat),
-                        ),
-                      )
+                      value: cat,
+                      child: Text(cat),
+                    ),
+                  )
                       .toList(),
                   onChanged: (value) {
                     if (value != null) {
@@ -825,7 +1220,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 12),
                 ..._broadcasts.map(
-                  (b) => Container(
+                      (b) => Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -910,7 +1305,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
           const SizedBox(height: 12),
           ..._auditEntries.map(
-            (entry) => Container(
+                (entry) => Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
