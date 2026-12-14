@@ -23,23 +23,39 @@ class CustomerShell extends StatefulWidget {
 
 class _CustomerShellState extends State<CustomerShell> {
   late int _currentIndex;
+  Object? _syncedUser;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 4);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (context.read<AuthProvider>().isAuthenticated) {
-        context.read<OrderProvider>().loadActiveOrder();
-      }
-    });
+  }
+
+  void _syncOrderForUser(AuthProvider auth, OrderProvider orderProvider) {
+    final currentUser = auth.user;
+    if (!auth.isAuthenticated || currentUser == null) {
+      _syncedUser = null;
+      return;
+    }
+    if (!identical(_syncedUser, currentUser)) {
+      _syncedUser = currentUser;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          orderProvider.loadActiveOrder();
+        }
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final orderProvider = context.watch<OrderProvider>();
     final cartCount = context.watch<CartProvider>().items.length;
-    final activeOrder = context.watch<OrderProvider>().activeOrder;
+
+    _syncOrderForUser(auth, orderProvider);
+
+    final activeOrder = auth.isAuthenticated ? orderProvider.activeOrder : null;
 
     final pages = [
       const MenuScreen(),
@@ -162,7 +178,12 @@ class _CustomerShellState extends State<CustomerShell> {
 
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _currentIndex = index),
+        onTap: () {
+          setState(() => _currentIndex = index);
+          if (index == 3 && context.read<AuthProvider>().isAuthenticated) {
+            context.read<OrderProvider>().loadActiveOrder();
+          }
+        },
         borderRadius: BorderRadius.circular(999),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
