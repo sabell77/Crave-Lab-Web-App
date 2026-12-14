@@ -1,0 +1,249 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../providers/cart_provider.dart';
+import '../../widgets/cravelab_app_bar.dart';
+import 'cart_screen.dart';
+import 'combo_screen.dart';
+import 'menu_screen.dart';
+import 'profile_screen.dart';
+
+class CustomerShell extends StatefulWidget {
+  final int initialIndex;
+
+  const CustomerShell({super.key, this.initialIndex = 0});
+
+  @override
+  State<CustomerShell> createState() => _CustomerShellState();
+}
+
+class _CustomerShellState extends State<CustomerShell> {
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex.clamp(0, 4);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cartCount = context.watch<CartProvider>().items.length;
+
+    final pages = [
+      const MenuScreen(),
+      const ComboScreen(),
+      const CartScreen(),
+      _buildEmptyTicketTab(),
+      const ProfileScreen(),
+    ];
+
+    return Scaffold(
+      backgroundColor: AppColors.oat,
+      body: IndexedStack(
+        index: _currentIndex,
+        children: pages,
+      ),
+      bottomNavigationBar: Container(
+        color: AppColors.oat,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.sand, width: 1.2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x141C1410),
+                      blurRadius: 18,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    _buildNavTab(
+                      index: 0,
+                      label: 'Menu',
+                      icon: Icons.local_cafe_outlined,
+                      activeIcon: Icons.local_cafe_rounded,
+                    ),
+                    _buildNavTab(
+                      index: 1,
+                      label: 'Combos',
+                      icon: Icons.local_offer_outlined,
+                      activeIcon: Icons.local_offer_rounded,
+                    ),
+                    _buildNavTab(
+                      index: 2,
+                      label: 'Cart',
+                      icon: Icons.shopping_bag_outlined,
+                      activeIcon: Icons.shopping_bag_rounded,
+                      badgeCount: cartCount,
+                    ),
+                    _buildNavTab(
+                      index: 3,
+                      label: 'Ticket',
+                      icon: Icons.receipt_long_outlined,
+                      activeIcon: Icons.receipt_long_rounded,
+                    ),
+                    _buildNavTab(
+                      index: 4,
+                      label: 'Loyalty',
+                      icon: Icons.stars_outlined,
+                      activeIcon: Icons.stars_rounded,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavTab({
+    required int index,
+    required String label,
+    required IconData icon,
+    required IconData activeIcon,
+    int badgeCount = 0,
+  }) {
+    final isSelected = _currentIndex == index;
+    final contentColor = isSelected ? Colors.white : AppColors.textMuted;
+
+    final iconWidget = Icon(
+      isSelected ? activeIcon : icon,
+      size: 19,
+      color: contentColor,
+    );
+
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _currentIndex = index),
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.espresso : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (badgeCount > 0)
+                Badge.count(
+                  count: badgeCount,
+                  backgroundColor: AppColors.caramel,
+                  textColor: Colors.white,
+                  child: iconWidget,
+                )
+              else
+                iconWidget,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: contentColor,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyTicketTab() {
+    return Scaffold(
+      backgroundColor: AppColors.oat,
+      appBar: const CraveLabAppBar(subtitle: 'Live Order Ticket'),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            margin: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.sand),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.caramel.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.receipt_long_rounded,
+                    size: 32,
+                    color: AppColors.caramel,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'No Active Order Ticket',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.espresso,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Place an order from the menu to track your live kitchen status and 4-digit handover PIN here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textMuted,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.espresso,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 14,
+                    ),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => setState(() => _currentIndex = 0),
+                  child: const Text(
+                    'Browse Menu →',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

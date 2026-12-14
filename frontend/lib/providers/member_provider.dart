@@ -8,14 +8,14 @@ enum LoadState { idle, loading, ready, error }
 
 class ProfileSaveResult {
   const ProfileSaveResult.success()
-    : success = true,
-      message = null,
-      fieldErrors = const <String, String>{};
+      : success = true,
+        message = null,
+        fieldErrors = const <String, String>{};
 
   const ProfileSaveResult.failure(
-    this.message, [
-    this.fieldErrors = const <String, String>{},
-  ]) : success = false;
+      this.message, [
+        this.fieldErrors = const <String, String>{},
+      ]) : success = false;
 
   final bool success;
   final String? message;
@@ -60,6 +60,20 @@ class MemberProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
+  }
+
+  void reset() {
+    _profile = null;
+    _loyalty = null;
+    _orders.clear();
+    _pagination = null;
+    _state = LoadState.idle;
+    _errorMessage = null;
+    _sessionExpired = false;
+    _loadingMore = false;
+    _moreError = null;
+    _saving = false;
+    _notify();
   }
 
   Future<void> load() async {

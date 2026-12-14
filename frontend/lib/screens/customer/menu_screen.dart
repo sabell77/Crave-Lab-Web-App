@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants/app_colors.dart';
 import '../../models/cart_item_model.dart';
 import '../../models/menu_item_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/catalog_provider.dart';
-import 'cart_screen.dart';
+import '../../widgets/cravelab_app_bar.dart';
 import 'item_customise_screen.dart';
-import 'combo_screen.dart';
 
 class MenuScreen extends StatefulWidget {
   const MenuScreen({super.key});
@@ -39,22 +40,22 @@ class _MenuScreenState extends State<MenuScreen> {
   Future<void> _openCustomiser(MenuItem item) async {
     if (!item.isAvailable) return;
 
-    final result = await Navigator.push<Map<String, dynamic>>(
+    final rawResult = await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => ItemCustomiseScreen(item: item)),
     );
 
-    if (!mounted || result == null) return;
+    if (!mounted || rawResult is! Map<String, dynamic>) return;
 
-    context.read<CartProvider>().add(CartItem.fromCustomiser(result));
+    context.read<CartProvider>().add(CartItem.fromCustomiser(rawResult));
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '${result['item_name']} added to cart. '
-            'Total: RM ${(result['total_price'] as num).toStringAsFixed(2)}',
+            '${rawResult['item_name']} added to cart. '
+                'Total: RM ${(rawResult['total_price'] as num).toStringAsFixed(2)}',
           ),
           backgroundColor: const Color(0xFF21150F),
           behavior: SnackBarBehavior.floating,
@@ -62,50 +63,37 @@ class _MenuScreenState extends State<MenuScreen> {
       );
   }
 
-  void _openComboScreen() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const ComboScreen()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
+
     return Scaffold(
       backgroundColor: const Color(0xFFFAF7F0),
-      appBar: AppBar(
-        title: const Text(
-          'Our Menu',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        backgroundColor: const Color(0xFF21150F),
-        foregroundColor: Colors.white,
-        elevation: 0,
+      appBar: CraveLabAppBar(
+        subtitle: 'Our Menu',
         actions: [
-          TextButton.icon(
-            onPressed: _openComboScreen,
-            icon: const Icon(Icons.local_offer_outlined, color: Colors.white),
-            label: const Text(
-              'Combo Deals',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+          if (!isAuthenticated)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
+                  '/login',
+                      (route) => false,
+                ),
+                icon: const Icon(
+                  Icons.login_rounded,
+                  size: 18,
+                  color: AppColors.caramel,
+                ),
+                label: const Text(
+                  'Sign In',
+                  style: TextStyle(
+                    color: AppColors.caramel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Cart',
-            icon: Badge.count(
-              count: context.watch<CartProvider>().items.length,
-              isLabelVisible: context.watch<CartProvider>().items.isNotEmpty,
-              child: const Icon(Icons.shopping_cart_outlined),
-            ),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const CartScreen()),
-            ),
-          ),
-          const SizedBox(width: 8),
         ],
       ),
       body: Consumer<CatalogProvider>(
@@ -183,12 +171,12 @@ class _MenuScreenState extends State<MenuScreen> {
                             prefixIcon: const Icon(Icons.search),
                             suffixIcon: _searchController.text.isNotEmpty
                                 ? IconButton(
-                                    icon: const Icon(Icons.clear),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      catalog.clearSearch();
-                                    },
-                                  )
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _searchController.clear();
+                                catalog.clearSearch();
+                              },
+                            )
                                 : null,
                             filled: true,
                             fillColor: Colors.white,
@@ -213,10 +201,9 @@ class _MenuScreenState extends State<MenuScreen> {
                             scrollDirection: Axis.horizontal,
                             itemCount: catalog.categories.length,
                             separatorBuilder: (context, index) =>
-                                const SizedBox(width: 8),
+                            const SizedBox(width: 8),
                             itemBuilder: (context, index) {
                               final category = catalog.categories[index];
-
                               final selected =
                                   catalog.selectedCategory == category;
 
@@ -280,12 +267,12 @@ class _MenuScreenState extends State<MenuScreen> {
                         );
                       }, childCount: catalog.filteredMenuItems.length),
                       gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 280,
-                            mainAxisSpacing: 14,
-                            crossAxisSpacing: 14,
-                            mainAxisExtent: 245,
-                          ),
+                      const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 280,
+                        mainAxisSpacing: 14,
+                        crossAxisSpacing: 14,
+                        mainAxisExtent: 245,
+                      ),
                     ),
                   ),
               ],
@@ -321,11 +308,11 @@ class _MenuItemCard extends StatelessWidget {
                 children: [
                   item.imageUrl != null && item.imageUrl!.isNotEmpty
                       ? Image.network(
-                          item.imageUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              _imagePlaceholder(),
-                        )
+                    item.imageUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        _imagePlaceholder(),
+                  )
                       : _imagePlaceholder(),
                   Positioned(
                     top: 10,
