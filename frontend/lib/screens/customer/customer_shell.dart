@@ -67,7 +67,7 @@ class _CustomerShellState extends State<CustomerShell> {
         order: activeOrder,
         onBackToMenu: () => setState(() => _currentIndex = 0),
       )
-          : _buildEmptyTicketTab(),
+          : _buildEmptyTicketTab(orderProvider),
       const ProfileScreen(),
     ];
 
@@ -219,7 +219,7 @@ class _CustomerShellState extends State<CustomerShell> {
     );
   }
 
-  Widget _buildEmptyTicketTab() {
+  Widget _buildEmptyTicketTab(OrderProvider orderProvider) {
     return Scaffold(
       backgroundColor: AppColors.oat,
       appBar: const CraveLabAppBar(subtitle: 'Live Order Ticket'),
@@ -234,7 +234,23 @@ class _CustomerShellState extends State<CustomerShell> {
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: AppColors.sand),
             ),
-            child: Column(
+            child: orderProvider.isLoadingActive
+                ? const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(color: AppColors.espresso),
+                SizedBox(height: 16),
+                Text(
+                  'Checking for active order ticket...',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.espresso,
+                  ),
+                ),
+              ],
+            )
+                : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -268,6 +284,18 @@ class _CustomerShellState extends State<CustomerShell> {
                     height: 1.4,
                   ),
                 ),
+                if (orderProvider.pollError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    orderProvider.pollError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.terracotta,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -284,6 +312,12 @@ class _CustomerShellState extends State<CustomerShell> {
                     'Browse Menu →',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => orderProvider.loadActiveOrder(),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Refresh Ticket'),
                 ),
               ],
             ),

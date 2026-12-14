@@ -11,6 +11,7 @@ class OrderProvider extends ChangeNotifier {
 
   OrderModel? _order;
   bool _isPlacing = false;
+  bool _isLoadingActive = false;
   String? _errorMessage;
   String? _pollError;
   bool? _emailSent;
@@ -22,6 +23,7 @@ class OrderProvider extends ChangeNotifier {
   OrderModel? get activeOrder =>
       (_order != null && !_order!.isFinished) ? _order : null;
   bool get isPlacing => _isPlacing;
+  bool get isLoadingActive => _isLoadingActive;
   String? get errorMessage => _errorMessage;
   String? get pollError => _pollError;
   bool? get emailSent => _emailSent;
@@ -32,7 +34,7 @@ class OrderProvider extends ChangeNotifier {
     required bool paymentSucceeded,
     required String fulfillment,
     required String dropOffLocation,
-    required List items,
+    required List<dynamic> items,
   }) async {
     if (_isPlacing) return null;
     _isPlacing = true;
@@ -48,9 +50,10 @@ class OrderProvider extends ChangeNotifier {
         'drop_off_location': dropOffLocation,
         'items': items,
       });
-      _order = OrderModel.fromJson(
-        Map<String, dynamic>.from(response['order'] as Map),
-      );
+      final rawOrder = response['order'] is Map
+          ? Map<String, dynamic>.from(response['order'] as Map)
+          : response;
+      _order = OrderModel.fromJson(rawOrder);
       _emailSent = response['email_sent'] as bool?;
       startPolling(_order!.orderId);
       return _order;
@@ -67,24 +70,35 @@ class OrderProvider extends ChangeNotifier {
   }
 
   Future<void> loadActiveOrder() async {
+    if (_isLoadingActive) return;
+    _isLoadingActive = true;
+    _pollError = null;
+    notifyListeners();
+
     try {
       final response = await ApiService.get(
-        '${ApiConstants.baseUrl}/member/orders.php',
+        ApiConstants.memberOrders,
         queryParams: {'page': 1, 'per_page': 5},
       );
-      final rawOrders = (response['orders'] as List? ?? const []);
+      final rawOrders = (response['orders'] as List<dynamic>? ?? const []);
       int? activeId;
+      Map<String, dynamic>? activeFallback;
 
       for (final item in rawOrders) {
-        final map = Map<String, dynamic>.from(item as Map);
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
         final status = (map['order_status'] ?? map['status'] ?? '')
             .toString()
-            .trim();
+            .trim()
+            .toLowerCase();
         if (status.isNotEmpty &&
-            status != 'Completed' &&
-            status != 'Cancelled') {
+            status != 'completed' &&
+            status != 'cancelled') {
           activeId = int.tryParse('${map['order_id'] ?? map['id'] ?? ''}');
-          if (activeId != null) break;
+          if (activeId != null && activeId > 0) {
+            activeFallback = map;
+            break;
+          }
         }
       }
 
@@ -94,12 +108,20 @@ class OrderProvider extends ChangeNotifier {
         } else {
           await refresh();
         }
+        // Fallback to summary data if status.php failed to load
+        if (_order == null && activeFallback != null) {
+          _order = OrderModel.fromJson(activeFallback);
+        }
       } else if (_order != null && _order!.isFinished) {
         stopPolling();
-        notifyListeners();
       }
-    } catch (_) {
-      // Ignore silently when guest or offline
+    } on ApiException catch (e) {
+      _pollError = 'Orders lookup (${e.statusCode}): ${e.message}';
+    } catch (e) {
+      _pollError = 'Orders lookup error: $e';
+    } finally {
+      _isLoadingActive = false;
+      notifyListeners();
     }
   }
 
@@ -128,19 +150,20 @@ class OrderProvider extends ChangeNotifier {
         queryParams: {'order_id': id},
       );
       if (id != _watchedId) return;
-      _order = OrderModel.fromJson(
-        Map<String, dynamic>.from(response['order'] as Map),
-      );
+      final rawOrder = response['order'] is Map
+          ? Map<String, dynamic>.from(response['order'] as Map)
+          : response;
+      _order = OrderModel.fromJson(rawOrder);
       _pollError = null;
       if (_order!.isFinished) stopPolling();
       notifyListeners();
     } on ApiException catch (e) {
       if (id != _watchedId) return;
-      _pollError = e.message;
+      _pollError = 'Status (${e.statusCode}): ${e.message}';
       if (const [401, 403, 404].contains(e.statusCode)) stopPolling();
       notifyListeners();
-    } catch (_) {
-      _pollError = 'Could not update the status.';
+    } catch (e) {
+      _pollError = 'Ticket parse error: $e';
       notifyListeners();
     } finally {
       _isRefreshing = false;

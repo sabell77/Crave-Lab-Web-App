@@ -4,7 +4,6 @@ class OrderLine {
   final String name;
   final int quantity;
   final double lineTotal;
-
   final String options;
 
   const OrderLine({
@@ -15,11 +14,12 @@ class OrderLine {
   });
 
   factory OrderLine.fromJson(Map<String, dynamic> json) {
+    final rawOptions = json['options']?.toString() ?? '';
     return OrderLine(
       name: json['name']?.toString() ?? '',
-      quantity: int.tryParse('${json['quantity']}') ?? 1,
+      quantity: int.tryParse('${json['quantity'] ?? 1}') ?? 1,
       lineTotal: CurrencyFormatter.toDouble(json['line_total']),
-      options: _describe(json),
+      options: rawOptions.isNotEmpty ? rawOptions : _describe(json),
     );
   }
 
@@ -28,17 +28,19 @@ class OrderLine {
       if (json['sweetness'] != null) 'Sweetness ${json['sweetness']}',
       if (json['ice_level'] != null) '${json['ice_level']}',
     ];
-    for (final entry in (json['addons'] as List? ?? const [])) {
-      final addon = Map<String, dynamic>.from(entry as Map);
+    final rawAddons = json['addons'];
+    final addonList = rawAddons is List ? rawAddons : const [];
+    for (final entry in addonList) {
+      if (entry is! Map) continue;
+      final addon = Map<String, dynamic>.from(entry);
       if (addon.containsKey('component')) {
-        // Combo component with its own choices.
         final detail = _describe(addon);
         parts.add(
           detail.isEmpty
               ? '${addon['component']}'
               : '${addon['component']} (${detail.replaceAll(' · ', ', ')})',
         );
-      } else {
+      } else if (addon['name'] != null) {
         parts.add('${addon['name']}');
       }
     }
@@ -77,27 +79,43 @@ class OrderModel {
     required this.items,
   });
 
-  bool get isDelivery => fulfillment == 'delivery';
+  bool get isDelivery =>
+      fulfillment.toLowerCase() == 'delivery' ||
+          fulfillment.toLowerCase() == 'delevery';
 
-  bool get isFinished => status == 'Completed' || status == 'Cancelled';
+  bool get isFinished {
+    final s = status.trim().toLowerCase();
+    return s == 'completed' || s == 'cancelled';
+  }
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final itemList = rawItems is List
+        ? rawItems
+        : (rawItems is Map ? rawItems.values.toList() : const []);
+
     return OrderModel(
-      orderId: int.parse('${json['order_id']}'),
-      orderCode: '${json['order_code']}',
-      status: '${json['order_status']}',
-      fulfillment: '${json['fulfillment_method']}',
-      dropOffLocation: json['drop_off_location'] as String?,
-      paymentMethod: '${json['payment_method']}',
-      pin: '${json['four_digit_code']}',
-      createdAt: '${json['created_at']}',
+      orderId: int.tryParse('${json['order_id'] ?? json['id'] ?? 0}') ?? 0,
+      orderCode: '${json['order_code'] ?? ''}',
+      status: '${json['order_status'] ?? json['status'] ?? ''}',
+      fulfillment:
+      '${json['fulfillment_method'] ?? json['fulfilment_type'] ?? 'pickup'}',
+      dropOffLocation: json['drop_off_location']?.toString(),
+      paymentMethod: '${json['payment_method'] ?? 'Online'}',
+      pin: '${json['four_digit_code'] ?? json['pin'] ?? '----'}',
+      createdAt: '${json['created_at'] ?? ''}',
       subtotal: CurrencyFormatter.toDouble(json['subtotal']),
-      discount: CurrencyFormatter.toDouble(json['discount_amount']),
+      discount: CurrencyFormatter.toDouble(
+        json['discount_amount'] ?? json['discount_total'],
+      ),
       deliveryFee: CurrencyFormatter.toDouble(json['delivery_fee']),
-      total: CurrencyFormatter.toDouble(json['total_amount']),
+      total: CurrencyFormatter.toDouble(
+        json['total_amount'] ?? json['total'],
+      ),
       items: [
-        for (final line in (json['items'] as List? ?? const []))
-          OrderLine.fromJson(Map<String, dynamic>.from(line as Map)),
+        for (final line in itemList)
+          if (line is Map)
+            OrderLine.fromJson(Map<String, dynamic>.from(line)),
       ],
     );
   }
