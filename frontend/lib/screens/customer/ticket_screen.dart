@@ -15,9 +15,14 @@ import '../../widgets/four_digit_code_box.dart';
 import '../../widgets/status_badge.dart';
 
 class TicketScreen extends StatefulWidget {
-  const TicketScreen({super.key, required this.order});
+  const TicketScreen({
+    super.key,
+    required this.order,
+    this.onBackToMenu,
+  });
 
   final OrderModel order;
+  final VoidCallback? onBackToMenu;
 
   @override
   State<TicketScreen> createState() => _TicketScreenState();
@@ -37,7 +42,9 @@ class _TicketScreenState extends State<TicketScreen> {
 
   @override
   void dispose() {
-    _provider.stopPolling();
+    if (_provider.order?.isFinished ?? true) {
+      _provider.stopPolling();
+    }
     super.dispose();
   }
 
@@ -93,8 +100,13 @@ class _TicketScreenState extends State<TicketScreen> {
                 onPressed: () => _downloadReceipt(order),
               ),
               TextButton(
-                onPressed: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
+                onPressed: () {
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  } else {
+                    widget.onBackToMenu?.call();
+                  }
+                },
                 child: const Text('Back to menu'),
               ),
             ],
@@ -133,8 +145,8 @@ List<(String, String)> _infoRows(OrderModel order) => [
   ('Date', order.createdAt),
   ('Paid with', '${order.paymentMethod} (simulated)'),
   (
-    order.isDelivery ? 'Deliver to' : 'Collect at',
-    order.isDelivery ? order.dropOffLocation ?? '' : 'CraveLab counter',
+  order.isDelivery ? 'Deliver to' : 'Collect at',
+  order.isDelivery ? order.dropOffLocation ?? '' : 'CraveLab counter',
   ),
 ];
 
@@ -167,8 +179,8 @@ class _Receipt extends StatelessWidget {
             const Divider(),
             for (final line in order.items) ...[
               _row((
-                '${line.quantity} × ${line.name}',
-                CurrencyFormatter.format(line.lineTotal),
+              '${line.quantity} × ${line.name}',
+              CurrencyFormatter.format(line.lineTotal),
               )),
               if (line.options.isNotEmpty)
                 Text(
@@ -234,8 +246,8 @@ Future<Uint8List> buildReceiptPdf(OrderModel order) {
         pw.Divider(),
         for (final line in order.items) ...[
           row((
-            '${line.quantity} x ${line.name}',
-            CurrencyFormatter.format(line.lineTotal),
+          '${line.quantity} x ${line.name}',
+          CurrencyFormatter.format(line.lineTotal),
           )),
           if (line.options.isNotEmpty)
             pw.Text(
