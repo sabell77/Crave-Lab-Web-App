@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../models/cart_item_model.dart';
 import '../../models/menu_item_model.dart';
+import '../../models/order_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/catalog_provider.dart';
+import '../../providers/order_provider.dart';
 import '../../widgets/cravelab_app_bar.dart';
 import 'item_customise_screen.dart';
+import 'ticket_screen.dart';
 
 class MenuScreen extends StatefulWidget {
   const MenuScreen({super.key});
@@ -25,8 +29,10 @@ class _MenuScreenState extends State<MenuScreen> {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<CatalogProvider>().fetchCatalog();
+      if (!mounted) return;
+      context.read<CatalogProvider>().fetchCatalog();
+      if (context.read<AuthProvider>().isAuthenticated) {
+        context.read<OrderProvider>().loadActiveOrder();
       }
     });
   }
@@ -35,6 +41,13 @@ class _MenuScreenState extends State<MenuScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshAll() async {
+    await context.read<CatalogProvider>().fetchCatalog();
+    if (mounted && context.read<AuthProvider>().isAuthenticated) {
+      await context.read<OrderProvider>().loadActiveOrder();
+    }
   }
 
   Future<void> _openCustomiser(MenuItem item) async {
@@ -66,6 +79,7 @@ class _MenuScreenState extends State<MenuScreen> {
   @override
   Widget build(BuildContext context) {
     final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
+    final activeOrder = context.watch<OrderProvider>().activeOrder;
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF7F0),
@@ -136,7 +150,7 @@ class _MenuScreenState extends State<MenuScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: catalog.fetchCatalog,
+            onRefresh: _refreshAll,
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
@@ -146,6 +160,27 @@ class _MenuScreenState extends State<MenuScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (isAuthenticated && activeOrder != null) ...[
+                          _ActiveOrderTicketBanner(
+                            order: activeOrder,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      TicketScreen(order: activeOrder),
+                                ),
+                              ).then((_) {
+                                if (mounted) {
+                                  context
+                                      .read<OrderProvider>()
+                                      .loadActiveOrder();
+                                }
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 18),
+                        ],
                         const Text(
                           'Find Your Favourite',
                           style: TextStyle(
@@ -279,6 +314,135 @@ class _MenuScreenState extends State<MenuScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _ActiveOrderTicketBanner extends StatelessWidget {
+  final OrderModel order;
+  final VoidCallback onTap;
+
+  const _ActiveOrderTicketBanner({
+    required this.order,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isReady = order.status.toLowerCase().contains('ready');
+
+    return Material(
+      color: const Color(0xFF21150F),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.caramel,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'PIN',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    Text(
+                      order.pin,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isReady
+                                ? Colors.green.shade600
+                                : Colors.amber.shade700,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            order.status,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            order.orderCode,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${order.items.length} item(s) • ${CurrencyFormatter.format(order.total)}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Tap to view live order ticket',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.caramel,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
