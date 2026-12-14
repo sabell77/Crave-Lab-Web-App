@@ -1,6 +1,6 @@
 class ApiConstants {
   // Update this single URL when deploying to live hosting
-  static const String baseUrl = 'http://localhost:8000/api';
+  static const String baseUrl = 'https://cravelab-g03.infinityfreeapp.com/backend/api';
 
   // Core Health Check
   static const String health = '$baseUrl/health.php';

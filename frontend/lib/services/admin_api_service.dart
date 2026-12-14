@@ -5,9 +5,9 @@ import 'package:http/browser_client.dart' as browser_http;
 import 'package:http/http.dart' as http;
 
 class AdminApiService {
-  AdminApiService({http.Client? client, this.baseUrl = 'http://localhost:8000'})
-    : _client =
-          client ??
+  AdminApiService({http.Client? client, this.baseUrl = 'https://cravelab-g03.infinityfreeapp.com/backend'})
+      : _client =
+      client ??
           (kIsWeb
               ? (browser_http.BrowserClient()..withCredentials = true)
               : http.Client());
@@ -30,8 +30,8 @@ class AdminApiService {
     final err = decoded['error'];
     final message =
         (err is Map<String, dynamic> ? err['message'] : null) ??
-        decoded['message'] ??
-        'Request failed (${res.statusCode}).';
+            decoded['message'] ??
+            'Request failed (${res.statusCode}).';
     throw Exception(message.toString());
   }
 
