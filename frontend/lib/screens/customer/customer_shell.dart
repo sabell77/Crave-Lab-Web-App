@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
+import '../../providers/order_provider.dart';
 import '../../widgets/cravelab_app_bar.dart';
 import 'cart_screen.dart';
 import 'combo_screen.dart';
 import 'menu_screen.dart';
 import 'profile_screen.dart';
+import 'ticket_screen.dart';
 
 class CustomerShell extends StatefulWidget {
   final int initialIndex;
@@ -25,17 +28,30 @@ class _CustomerShellState extends State<CustomerShell> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 4);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (context.read<AuthProvider>().isAuthenticated) {
+        context.read<OrderProvider>().loadActiveOrder();
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final cartCount = context.watch<CartProvider>().items.length;
+    final activeOrder = context.watch<OrderProvider>().activeOrder;
 
     final pages = [
       const MenuScreen(),
       const ComboScreen(),
       const CartScreen(),
-      _buildEmptyTicketTab(),
+      activeOrder != null
+          ? TicketScreen(
+        key: ValueKey(activeOrder.orderId),
+        order: activeOrder,
+        onBackToMenu: () => setState(() => _currentIndex = 0),
+      )
+          : _buildEmptyTicketTab(),
       const ProfileScreen(),
     ];
 
@@ -94,6 +110,7 @@ class _CustomerShellState extends State<CustomerShell> {
                       label: 'Ticket',
                       icon: Icons.receipt_long_outlined,
                       activeIcon: Icons.receipt_long_rounded,
+                      showDot: activeOrder != null,
                     ),
                     _buildNavTab(
                       index: 4,
@@ -117,6 +134,7 @@ class _CustomerShellState extends State<CustomerShell> {
     required IconData icon,
     required IconData activeIcon,
     int badgeCount = 0,
+    bool showDot = false,
   }) {
     final isSelected = _currentIndex == index;
     final contentColor = isSelected ? Colors.white : AppColors.textMuted;
@@ -126,6 +144,21 @@ class _CustomerShellState extends State<CustomerShell> {
       size: 19,
       color: contentColor,
     );
+
+    Widget badgedIcon = iconWidget;
+    if (badgeCount > 0) {
+      badgedIcon = Badge.count(
+        count: badgeCount,
+        backgroundColor: AppColors.caramel,
+        textColor: Colors.white,
+        child: iconWidget,
+      );
+    } else if (showDot) {
+      badgedIcon = Badge(
+        backgroundColor: AppColors.caramel,
+        child: iconWidget,
+      );
+    }
 
     return Expanded(
       child: InkWell(
@@ -143,15 +176,7 @@ class _CustomerShellState extends State<CustomerShell> {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (badgeCount > 0)
-                Badge.count(
-                  count: badgeCount,
-                  backgroundColor: AppColors.caramel,
-                  textColor: Colors.white,
-                  child: iconWidget,
-                )
-              else
-                iconWidget,
+              badgedIcon,
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
