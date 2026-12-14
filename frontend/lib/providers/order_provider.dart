@@ -4,10 +4,14 @@ import 'package:flutter/foundation.dart';
 
 import '../core/constants/api_constants.dart';
 import '../core/services/api_service.dart';
+import '../models/member_models.dart';
 import '../models/order_model.dart';
+import '../services/member_service.dart';
 
 class OrderProvider extends ChangeNotifier {
   static const Duration pollInterval = Duration(seconds: 10);
+
+  final MemberService _memberService = HttpMemberService();
 
   OrderModel? _order;
   bool _isPlacing = false;
@@ -27,6 +31,33 @@ class OrderProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get pollError => _pollError;
   bool? get emailSent => _emailSent;
+
+  OrderModel _fromSummary(OrderSummary s) {
+    return OrderModel(
+      orderId: s.orderId,
+      orderCode: s.orderCode,
+      status: s.status,
+      fulfillment: s.fulfilmentType,
+      dropOffLocation: null,
+      paymentMethod: 'Online',
+      pin: '----',
+      createdAt: s.createdAt?.toIso8601String() ?? '',
+      subtotal: s.subtotal,
+      discount: s.discountTotal,
+      deliveryFee: s.deliveryFee,
+      total: s.total,
+      items: s.items
+          .map(
+            (i) => OrderLine(
+          name: i.name,
+          quantity: i.quantity,
+          lineTotal: i.lineTotal,
+          options: i.options,
+        ),
+      )
+          .toList(),
+    );
+  }
 
   Future<OrderModel?> placeOrder({
     required String requestId,
@@ -76,47 +107,27 @@ class OrderProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await ApiService.get(
-        ApiConstants.memberOrders,
-        queryParams: {'page': 1, 'per_page': 5},
-      );
-      final rawOrders = (response['orders'] as List<dynamic>? ?? const []);
-      int? activeId;
-      Map<String, dynamic>? activeFallback;
-
-      for (final item in rawOrders) {
-        if (item is! Map) continue;
-        final map = Map<String, dynamic>.from(item);
-        final status = (map['order_status'] ?? map['status'] ?? '')
-            .toString()
-            .trim()
-            .toLowerCase();
-        if (status.isNotEmpty &&
-            status != 'completed' &&
-            status != 'cancelled') {
-          activeId = int.tryParse('${map['order_id'] ?? map['id'] ?? ''}');
-          if (activeId != null && activeId > 0) {
-            activeFallback = map;
-            break;
-          }
+      final page = await _memberService.fetchOrders(page: 1, perPage: 10);
+      OrderSummary? active;
+      for (final item in page.orders) {
+        if (!item.isCompleted && !item.isCancelled && item.orderId > 0) {
+          active = item;
+          break;
         }
       }
 
-      if (activeId != null) {
-        if (_watchedId != activeId || _order == null) {
-          startPolling(activeId);
+      if (active != null) {
+        _order ??= _fromSummary(active);
+        if (_watchedId != active.orderId) {
+          startPolling(active.orderId);
         } else {
           await refresh();
-        }
-        // Fallback to summary data if status.php failed to load
-        if (_order == null && activeFallback != null) {
-          _order = OrderModel.fromJson(activeFallback);
         }
       } else if (_order != null && _order!.isFinished) {
         stopPolling();
       }
-    } on ApiException catch (e) {
-      _pollError = 'Orders lookup (${e.statusCode}): ${e.message}';
+    } on MemberApiException catch (e) {
+      _pollError = 'Orders lookup (${e.statusCode ?? e.code}): ${e.message}';
     } catch (e) {
       _pollError = 'Orders lookup error: $e';
     } finally {
