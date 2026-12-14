@@ -4,7 +4,7 @@ import '../../../services/admin_api_service.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key, AdminApiService? apiService})
-    : _api = apiService;
+      : _api = apiService;
 
   final AdminApiService? _api;
 
@@ -103,41 +103,41 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (_statusMessage != null) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(_statusMessage!),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Text(
-                  'Orders: ${_summary['total_orders'] ?? 0} | '
-                  'Revenue: RM ${_summary['total_revenue'] ?? '0.00'} | '
-                  'Menu Items: ${_menuItems.length} | '
-                  'Members: ${_members.length}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _pinController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  decoration: const InputDecoration(
-                    labelText: '4-Digit Handover PIN',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ElevatedButton(
-                  onPressed: _handleVerifyPin,
-                  child: const Text('Verify 4-Digit Code'),
-                ),
-              ],
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_statusMessage != null) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_statusMessage!),
+              ),
             ),
+            const SizedBox(height: 12),
+          ],
+          Text(
+            'Orders: ${_summary['total_orders'] ?? 0} | '
+                'Revenue: RM ${_summary['total_revenue'] ?? '0.00'} | '
+                'Menu Items: ${_menuItems.length} | '
+                'Members: ${_members.length}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _pinController,
+            keyboardType: TextInputType.number,
+            maxLength: 4,
+            decoration: const InputDecoration(
+              labelText: '4-Digit Handover PIN',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: _handleVerifyPin,
+            child: const Text('Verify 4-Digit Code'),
+          ),
+        ],
+      ),
     );
   }
 }
