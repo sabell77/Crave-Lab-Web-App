@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../models/loyalty_model.dart';
 import '../../models/member_models.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/member_provider.dart';
 import '../../widgets/cravelab_app_bar.dart';
 
@@ -20,19 +20,45 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final provider = context.read<MemberProvider>();
-      if (provider.state == LoadState.idle) provider.load();
-    });
+  Object? _loadedForUser;
+
+  void _syncAccount(AuthProvider auth, MemberProvider provider) {
+    final currentUser = auth.user;
+
+    if (!auth.isAuthenticated || currentUser == null) {
+      if (_loadedForUser != null || provider.profile != null) {
+        _loadedForUser = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) provider.reset();
+        });
+      }
+      return;
+    }
+
+    if (!identical(_loadedForUser, currentUser)) {
+      _loadedForUser = currentUser;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        provider.reset();
+        provider.load();
+      });
+    }
+  }
+
+  void _goToLogin(BuildContext context) {
+    if (widget.onLoginRequested != null) {
+      widget.onLoginRequested!();
+      return;
+    }
+    Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final provider = context.watch<MemberProvider>();
+
+    _syncAccount(auth, provider);
 
     return Scaffold(
       backgroundColor: AppColors.oat,
@@ -42,7 +68,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: _buildBody(context, provider),
+            child: !auth.isAuthenticated
+                ? _MessagePanel(
+              title: 'Join CraveLab Rewards',
+              message:
+              'Sign in or create an account to earn loyalty stamps, unlock free drinks, and track your referral credits.',
+              buttonLabel: 'Sign In / Register',
+              onPressed: () => _goToLogin(context),
+            )
+                : _buildBody(context, provider),
           ),
         ),
       ),
@@ -55,7 +89,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: 'Your session has expired',
         message: 'Please log in again to see your account.',
         buttonLabel: 'Log in',
-        onPressed: widget.onLoginRequested,
+        onPressed: () => _goToLogin(context),
       );
     }
 
@@ -72,11 +106,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     if (profile == null || loyalty == null) {
-      return Center(
-        child: Semantics(
-          label: 'Loading your account',
-          child: CircularProgressIndicator(color: AppColors.espresso),
-        ),
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.espresso),
       );
     }
 
@@ -105,10 +136,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _openEditSheet(
-    BuildContext context,
-    MemberProvider provider,
-    MemberProfile profile,
-  ) async {
+      BuildContext context,
+      MemberProvider provider,
+      MemberProfile profile,
+      ) async {
     final messenger = ScaffoldMessenger.of(context);
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -141,28 +172,36 @@ class _MessagePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      child: Container(
+        margin: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.sand),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               title,
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(color: AppColors.espresso),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: AppColors.espresso,
+                fontWeight: FontWeight.w800,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textMuted),
+              style: const TextStyle(color: AppColors.textMuted, height: 1.4),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.espresso,
-                minimumSize: const Size(160, 48),
+                minimumSize: const Size(180, 48),
               ),
               onPressed: onPressed,
               child: Text(buttonLabel),
@@ -277,7 +316,7 @@ class _StampCard extends StatelessWidget {
     } else {
       final word = next.stampsNeeded == 1 ? 'stamp' : 'stamps';
       hint =
-          '${next.stampsNeeded} more $word for a ${next.label.toLowerCase()}.';
+      '${next.stampsNeeded} more $word for a ${next.label.toLowerCase()}.';
     }
 
     return Card(
@@ -328,10 +367,11 @@ class _StampCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: loyalty.progress,
                 minHeight: 12,
-                color: AppColors.sand,
+                color: AppColors.caramel,
+                backgroundColor: AppColors.sand,
                 semanticsLabel: 'Stamp progress',
                 semanticsValue:
-                    '${loyalty.balance} of ${kRewardMilestones.last} stamps',
+                '${loyalty.balance} of ${kRewardMilestones.last} stamps',
               ),
             ),
             const SizedBox(height: 12),
@@ -363,7 +403,7 @@ class _TierTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       label:
-          '${tier.stamps} stamps, ${tier.label}, ${tier.reached ? 'unlocked' : 'locked'}',
+      '${tier.stamps} stamps, ${tier.label}, ${tier.reached ? 'unlocked' : 'locked'}',
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -429,7 +469,7 @@ class _PerksRow extends StatelessWidget {
       voucherText = 'No welcome voucher';
     } else if (voucher.isAvailable) {
       voucherText =
-          '${voucher.percent}% OFF your first order - ${voucher.statusLabel}';
+      '${voucher.percent}% OFF your first order - ${voucher.statusLabel}';
     } else {
       voucherText = 'Welcome voucher - ${voucher.statusLabel}';
     }
@@ -586,7 +626,7 @@ class _ReferralCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               'Invited: ${referral.invited}   Rewarded: ${referral.rewarded}    '
-              'Earned: ${CurrencyFormatter.format(referral.creditEarned)}',
+                  'Earned: ${CurrencyFormatter.format(referral.creditEarned)}',
               style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
             ),
           ],
@@ -642,14 +682,14 @@ class _OrderHistory extends StatelessWidget {
               child: provider.loadingMore
                   ? const CircularProgressIndicator(color: AppColors.espresso)
                   : OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(160, 48),
-                        foregroundColor: AppColors.espresso,
-                        side: const BorderSide(color: AppColors.sand),
-                      ),
-                      onPressed: provider.loadMoreOrders,
-                      child: const Text('Load more orders'),
-                    ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(160, 48),
+                  foregroundColor: AppColors.espresso,
+                  side: const BorderSide(color: AppColors.sand),
+                ),
+                onPressed: provider.loadMoreOrders,
+                child: const Text('Load more orders'),
+              ),
             ),
           ),
       ],
@@ -722,7 +762,7 @@ class _OrderTile extends StatelessWidget {
           ),
           if (order.discountTotal > 0)
             _AmountRow(
-              label: 'Dicount',
+              label: 'Discount',
               value: CurrencyFormatter.formatDiscount(order.discountTotal),
             ),
           if (order.deliveryFee > 0)
@@ -971,7 +1011,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 ),
                 onChanged: (_) => _clearServerError('name'),
                 validator: (value) =>
-                    _serverErrors['name'] ?? validateName(value),
+                _serverErrors['name'] ?? validateName(value),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -985,7 +1025,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 ),
                 onChanged: (_) => _clearServerError('phone'),
                 validator: (value) =>
-                    _serverErrors['phone'] ?? validateMyPhone(value),
+                _serverErrors['phone'] ?? validateMyPhone(value),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -998,7 +1038,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 ),
                 onChanged: (_) => _clearServerError('default_location'),
                 validator: (value) =>
-                    _serverErrors['default_location'] ??
+                _serverErrors['default_location'] ??
                     validateLocation(value),
                 onFieldSubmitted: (_) => _save(),
               ),
@@ -1018,24 +1058,14 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 onPressed: _saving ? null : _save,
                 child: _saving
                     ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
                     : const Text('Save changes'),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _saving
-                    ? null
-                    : () => Navigator.of(context).pop(false),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: AppColors.textMuted),
-                ),
               ),
             ],
           ),
