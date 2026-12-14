@@ -19,10 +19,11 @@ class OrderProvider extends ChangeNotifier {
   int? _watchedId;
 
   OrderModel? get order => _order;
+  OrderModel? get activeOrder =>
+      (_order != null && !_order!.isFinished) ? _order : null;
   bool get isPlacing => _isPlacing;
   String? get errorMessage => _errorMessage;
   String? get pollError => _pollError;
-
   bool? get emailSent => _emailSent;
 
   Future<OrderModel?> placeOrder({
@@ -31,7 +32,7 @@ class OrderProvider extends ChangeNotifier {
     required bool paymentSucceeded,
     required String fulfillment,
     required String dropOffLocation,
-    required List<Map<String, dynamic>> items,
+    required List> items,
   }) async {
     if (_isPlacing) return null;
     _isPlacing = true;
@@ -51,6 +52,7 @@ class OrderProvider extends ChangeNotifier {
         Map<String, dynamic>.from(response['order'] as Map),
       );
       _emailSent = response['email_sent'] as bool?;
+      startPolling(_order!.orderId);
       return _order;
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -61,6 +63,40 @@ class OrderProvider extends ChangeNotifier {
     } finally {
       _isPlacing = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> loadActiveOrder() async {
+    try {
+      final response = await ApiService.get(
+        '${ApiConstants.baseUrl}/member/orders.php',
+        queryParams: {'page': 1, 'per_page': 5},
+      );
+      final rawOrders = (response['orders'] as List? ?? const []);
+      OrderModel? latestActive;
+
+      for (final item in rawOrders) {
+        final candidate = OrderModel.fromJson(
+          Map<String, dynamic>.from(item as Map),
+        );
+        if (!candidate.isFinished) {
+          latestActive = candidate;
+          break;
+        }
+      }
+
+      if (latestActive != null) {
+        _order = latestActive;
+        notifyListeners();
+        if (_watchedId != latestActive.orderId) {
+          startPolling(latestActive.orderId);
+        }
+      } else if (_order != null && _order!.isFinished) {
+        stopPolling();
+        notifyListeners();
+      }
+    } catch (_) {
+      // Ignore silently when guest or offline
     }
   }
 
