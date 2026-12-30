@@ -44,13 +44,14 @@ if ($orderRef === '' || preg_match('/^\d{4}$/', $pin) !== 1) {
 }
 
 try {
+    $pdo = Database::getConnection();
     $stmt = $pdo->prepare("
         SELECT order_id, four_digit_code
         FROM orders
-        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :ref
+        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :id
         LIMIT 1
     ");
-    $stmt->execute([':ref' => $orderRef]);
+    $stmt->execute([':ref' => $orderRef, ':id' => $orderRef]);
     $order = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$order) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +27,41 @@ class _RunnerDeliveryScreenState extends State<RunnerDeliveryScreen> {
 
   int _selectedTab = 0; // 0 = Available Jobs, 1 = My Active Drop-Off
 
+  Timer? _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncOrders();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _syncOrders(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _syncOrders() async {
+    try {
+      final res = await ApiService.get('${ApiConstants.baseUrl}/orders/list.php');
+      if (!mounted || res['orders'] is! List) return;
+      final fetched = (res['orders'] as List)
+          .map((e) => CafeOrder.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      setState(() {
+        CraveLabOrderStore.orders
+          ..clear()
+          ..addAll(fetched);
+      });
+    } catch (e) {
+      debugPrint('Runner sync failed: $e');
+    }
+  }
+
   Future<void> _claimJob(CafeOrder order, String runnerName) async {
     setState(() {
       order.status = 'Out for Delivery';
@@ -35,9 +72,15 @@ class _RunnerDeliveryScreenState extends State<RunnerDeliveryScreen> {
     try {
       await ApiService.post('${ApiConstants.baseUrl}/orders/claim_delivery.php', {
         'order_id': order.orderId,
-        'runner_name': runnerName,
       });
-    } catch (_) {}
+    } catch (e) {
+      await _syncOrders();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not claim the job: $e')),
+      );
+      return;
+    }
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -254,7 +297,9 @@ class _RunnerDeliveryScreenState extends State<RunnerDeliveryScreen> {
 
     final activeDropOffs = CraveLabOrderStore.orders
         .where((o) =>
-    o.fulfilmentMethod == 'delivery' && o.status == 'Out for Delivery')
+    o.fulfilmentMethod == 'delivery' &&
+        o.status == 'Out for Delivery' &&
+        o.runnerName == runnerName)
         .toList();
 
     return Scaffold(

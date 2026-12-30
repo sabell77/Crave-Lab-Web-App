@@ -34,10 +34,12 @@ if (empty($_SESSION['user_id']) || $role === '' || $role === 'customer') {
 session_write_close();
 
 try {
+    $pdo = Database::getConnection();
     $stmt = $pdo->query("
-        SELECT o.*, u.full_name AS customer_full_name
+        SELECT o.*, u.full_name AS customer_full_name, r.full_name AS runner_full_name
         FROM orders o
         LEFT JOIN users u ON o.user_id = u.user_id
+        LEFT JOIN users r ON o.runner_id = r.user_id
         WHERE LOWER(o.payment_status) = 'paid'
           AND (
               LOWER(o.order_status) NOT IN ('completed', 'cancelled')
@@ -125,7 +127,7 @@ try {
             'total_payable' => (float) ($row['total_amount'] ?? 0),
             'payment_method' => (string) ($row['payment_method'] ?? 'Online'),
             'status' => (string) ($row['order_status'] ?? 'Preparing'),
-            'runner_name' => null,
+            'runner_name' => $row['runner_full_name'],
             'verification_code' => (string) ($row['four_digit_code'] ?? ''),
             'verify_attempts' => 0,
             'locked' => false,
