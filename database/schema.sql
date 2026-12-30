@@ -129,6 +129,7 @@ CREATE TABLE orders (
         'Pending Payment',
         'Preparing',
         'Ready for Pickup',
+        'Ready for Delivery',
         'Out for Delivery',
         'Completed',
         'Cancelled'

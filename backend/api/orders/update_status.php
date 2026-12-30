@@ -45,12 +45,13 @@ if ($orderRef === '' || !in_array($status, $allowed, true)) {
 }
 
 try {
+    $pdo = Database::getConnection();
     $stmt = $pdo->prepare("
         UPDATE orders
         SET order_status = :status
-        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :ref
+        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :id
     ");
-    $stmt->execute([':status' => $status, ':ref' => $orderRef]);
+    $stmt->execute([':status' => $status, ':ref' => $orderRef, ':id' => $orderRef]);
 
     echo json_encode(['status' => 'ok', 'message' => "Order #$orderRef updated to $status."]);
 } catch (Throwable $e) {
