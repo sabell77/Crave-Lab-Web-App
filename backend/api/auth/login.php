@@ -4,6 +4,8 @@
 require_once __DIR__ . '/../../config/cors.php';
 require_once __DIR__ . '/../../config/database.php';
 
+$pdo = Database::getConnection();
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 

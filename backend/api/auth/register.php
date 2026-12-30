@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+$pdo = Database::getConnection();
+
 function respond(int $code, array $data): void
 {
     http_response_code($code);

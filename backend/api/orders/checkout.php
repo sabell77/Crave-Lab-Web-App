@@ -9,6 +9,8 @@ require_once __DIR__ . '/../../lib/order_pricing.php';
 require_once __DIR__ . '/../../lib/order_reader.php';
 require_once __DIR__ . '/../../lib/order_mailer.php';
 
+$pdo = Database::getConnection();
+
 const PAYMENT_METHODS = [
     'tng' => "Touch 'n Go eWallet",
     'duitnow' => 'DuitNow QR',
