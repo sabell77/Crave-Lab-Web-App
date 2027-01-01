@@ -89,7 +89,9 @@ try {
 
     $dbReturn = require_once $dbFile;
 
-    if (class_exists('Database') && method_exists('Database', 'getConnection')) {
+    if (function_exists('get_pdo')) {
+        $pdo = get_pdo();
+    } elseif (class_exists('Database') && method_exists('Database', 'getConnection')) {
         $pdo = Database::getConnection();
     } elseif ($dbReturn instanceof PDO) {
         $pdo = $dbReturn;
@@ -104,20 +106,40 @@ try {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
-    $stmt = $pdo->prepare("
-        UPDATE orders
-        SET order_status = :status
-        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :id
-    ");
-    $stmt->execute([':status' => $status, ':ref' => $orderRef, ':id' => $orderRef]);
-
-    $check = $pdo->prepare("
+    $existingStmt = $pdo->prepare("
         SELECT order_id, order_code, order_status
         FROM orders
         WHERE order_code = :ref OR CAST(order_id AS CHAR) = :id
         LIMIT 1
     ");
-    $check->execute([':ref' => $orderRef, ':id' => $orderRef]);
+    $existingStmt->execute([':ref' => $orderRef, ':id' => $orderRef]);
+    $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$existing) {
+        http_response_code(404);
+        echo json_encode(['status' => 'error', 'message' => "Order #$orderRef not found."]);
+        exit;
+    }
+
+    $previousStatus = (string) ($existing['order_status'] ?? '');
+
+    $stmt = $pdo->prepare("
+        UPDATE orders
+        SET order_status = :status
+        WHERE order_id = :order_id
+    ");
+    $stmt->execute([
+        ':status' => $status,
+        ':order_id' => (int) $existing['order_id'],
+    ]);
+
+    $check = $pdo->prepare("
+        SELECT order_id, order_code, order_status
+        FROM orders
+        WHERE order_id = :order_id
+        LIMIT 1
+    ");
+    $check->execute([':order_id' => (int) $existing['order_id']]);
     $updated = $check->fetch(PDO::FETCH_ASSOC);
 
     if (!$updated) {
@@ -135,10 +157,35 @@ try {
         exit;
     }
 
+    $receiptSent = false;
+    $receiptReason = 'not_triggered';
+
+    if (
+        strcasecmp($status, 'Completed') === 0
+        && strcasecmp($previousStatus, 'Completed') !== 0
+    ) {
+        try {
+            $mailerPath = __DIR__ . '/../../lib/receipt_mailer.php';
+            if (is_file($mailerPath)) {
+                require_once $mailerPath;
+                if (function_exists('cravelab_send_order_receipt')) {
+                    $mailResult = cravelab_send_order_receipt($pdo, (int) $updated['order_id']);
+                    $receiptSent = !empty($mailResult['sent']);
+                    $receiptReason = (string) ($mailResult['reason'] ?? 'unknown');
+                }
+            }
+        } catch (Throwable $mailErr) {
+            error_log('[CraveLab update_status receipt] ' . $mailErr->getMessage());
+            $receiptReason = 'exception';
+        }
+    }
+
     echo json_encode([
         'status' => 'ok',
         'message' => "Order #{$updated['order_code']} updated to {$updated['order_status']}.",
         'order' => $updated,
+        'receipt_sent' => $receiptSent,
+        'receipt_reason' => $receiptReason,
     ]);
 } catch (Throwable $e) {
     error_log('[CraveLab update_status] ' . $e->getMessage());

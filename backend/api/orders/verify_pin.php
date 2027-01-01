@@ -49,7 +49,7 @@ if (!in_array($role, ['crew', 'admin', 'runner'], true)) {
 }
 
 $input = json_decode((string) file_get_contents('php://input'), true) ?? [];
-$orderRef = trim((string) ($input['order_id'] ?? ''));
+$orderRef = ltrim(trim((string) ($input['order_id'] ?? '')), '#');
 $pin = trim((string) ($input['pin'] ?? ''));
 
 if ($orderRef === '' || preg_match('/^\d{4}$/', $pin) !== 1) {
@@ -66,7 +66,9 @@ try {
 
     $dbReturn = require_once $dbFile;
 
-    if (class_exists('Database') && method_exists('Database', 'getConnection')) {
+    if (function_exists('get_pdo')) {
+        $pdo = get_pdo();
+    } elseif (class_exists('Database') && method_exists('Database', 'getConnection')) {
         $pdo = Database::getConnection();
     } elseif ($dbReturn instanceof PDO) {
         $pdo = $dbReturn;
@@ -82,7 +84,7 @@ try {
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
     $stmt = $pdo->prepare("
-        SELECT order_id, four_digit_code
+        SELECT order_id, order_status, four_digit_code
         FROM orders
         WHERE order_code = :ref OR CAST(order_id AS CHAR) = :id
         LIMIT 1
@@ -102,10 +104,38 @@ try {
         exit;
     }
 
-    $pdo->prepare("UPDATE orders SET order_status = 'Completed' WHERE order_id = :id")
-        ->execute([':id' => (int) $order['order_id']]);
+    $orderId = (int) $order['order_id'];
+    $previousStatus = (string) ($order['order_status'] ?? '');
 
-    echo json_encode(['status' => 'ok', 'message' => 'Order verified and marked Completed.']);
+    $pdo->prepare("UPDATE orders SET order_status = 'Completed' WHERE order_id = :id")
+        ->execute([':id' => $orderId]);
+
+    $receiptSent = false;
+    $receiptReason = 'not_triggered';
+
+    if (strcasecmp($previousStatus, 'Completed') !== 0) {
+        try {
+            $mailerPath = __DIR__ . '/../../lib/receipt_mailer.php';
+            if (is_file($mailerPath)) {
+                require_once $mailerPath;
+                if (function_exists('cravelab_send_order_receipt')) {
+                    $mailResult = cravelab_send_order_receipt($pdo, $orderId);
+                    $receiptSent = !empty($mailResult['sent']);
+                    $receiptReason = (string) ($mailResult['reason'] ?? 'unknown');
+                }
+            }
+        } catch (Throwable $mailErr) {
+            error_log('[CraveLab verify_pin receipt] ' . $mailErr->getMessage());
+            $receiptReason = 'exception';
+        }
+    }
+
+    echo json_encode([
+        'status' => 'ok',
+        'message' => 'Order verified and marked Completed.',
+        'receipt_sent' => $receiptSent,
+        'receipt_reason' => $receiptReason,
+    ]);
 } catch (Throwable $e) {
     error_log('[CraveLab verify_pin] ' . $e->getMessage());
     http_response_code(500);
