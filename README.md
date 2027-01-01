@@ -78,71 +78,38 @@ CraveLab connects four distinct role-based operational interfaces to a single ce
 
 ## Project Structure
 
-```text
-cravelab-web-app/
-├── .github/                  # Issue templates, PR templates, and GitHub workflows
-├── docs/                     # Business Plan, SRS Report, DFD, ERD, and Use Case diagrams
-├── database/                 # MySQL schema (schema.sql) and initial menu data (seed.sql)
-├── backend/                  # PHP RESTful API
-│   ├── config/               # Database connection & environment configuration
-│   ├── middleware/           # Session timeout & Role-Based Access Control (RBAC)
-│   └── api/                  # Modular endpoints (auth, catalog, cart, orders, payments, loyalty, pos, runner, admin)
-├── frontend/                 # Flutter Web application
-│   ├── lib/
-│   │   ├── core/             # API client, routes, themes, constants
-│   │   ├── models/           # Data models (User, Item, Combo, Cart, Order)
-│   │   ├── providers/        # Application state management
-│   │   ├── screens/          # Customer, Staff Web-POS, Campus Runner, and Admin views
-│   │   └── widgets/          # Reusable UI components
-│   └── pubspec.yaml
-├── .gitignore
-└── README.md
-```
-
----
-
-## Local Installation & Setup
-
-### Prerequisites
-* **PHP 8.1+** & **MySQL 8.0+** (via XAMPP, Laragon, or Docker)
-* **Flutter SDK 3.x+** (with Web support enabled: `flutter config --enable-web`)
-* **Google Chrome** or **Microsoft Edge** for local web testing
-
-### Step 1: Clone the Repository
-```bash
-git clone https://github.com/<your-username-or-org>/cravelab-web-app.git
-cd cravelab-web-app
-```
-
-### Step 2: Database Configuration
-1. Start your local MySQL server and open **phpMyAdmin** (or MySQL CLI).
-2. Create a new database named `cravelab_db` with `utf8mb4_unicode_ci` collation.
-3. Import `database/schema.sql` to create all tables defined in the ERD.
-4. Import `database/seed.sql` to populate the initial beverages, desserts, add-ons, and combo bundles.
-
-### Step 3: Backend Setup (PHP API)
-1. Navigate to `backend/config/` and duplicate `config.example.php` as `config.php`:
-   ```bash
-   cp backend/config/config.example.php backend/config/config.php
-   ```
-2. Update `config.php` with your local MySQL host, database name (`cravelab_db`), username, password, and SMTP/payment sandbox keys.
-3. Start the PHP development server (or point your Apache/Nginx virtual host to `backend/`):
-   ```bash
-   cd backend
-   php -S localhost:8000
-   ```
-
-### Step 4: Frontend Setup (Flutter Web)
-1. Open a new terminal, navigate to `frontend/`, and install Dart/Flutter packages:
-   ```bash
-   cd frontend
-   flutter pub get
-   ```
-2. Ensure the API base URL in `frontend/lib/core/constants.dart` points to `http://localhost:8000`.
-3. Launch the web application in Chrome:
-   ```bash
-   flutter run -d chrome
-   ```
+- `backend/`
+    - `api/`
+        - `admin/` — `items_crud.php`, `members.php`, `reports.php`, `transaction_summary.php`, `verify_code.php`
+        - `auth/` — `login.php`, `logout.php`, `profile.php`, `register.php`
+        - `catalog/` — `addons.php`, `combos.php`, `menu.php`
+        - `member/` — `loyalty.php`, `orders.php`, `profile.php`
+        - `orders/` — `checkout.php`, `claim_delivery.php`, `create_walkin.php`, `list.php`, `receipt.php`, `status.php`, `update_status.php`, `verify_pin.php`
+        - `health.php`
+    - `config/` — `config.example.php`, `cors.php` (`mail.php` is gitignored locally)
+    - `lib/`
+        - `PHPMailer/` — `Exception.php`, `PHPMailer.php`, `SMTP.php`
+        - `http_helpers.php`, `loyalty_rules.php`, `loyalty_service.php`, `member_guard.php`, `order_mailer.php`, `order_pricing.php`, `order_reader.php`, `order_session.php`, `profile_rules.php`, `receipt_mailer.php`
+    - `middleware/` — `auth.php`, `cors.php`
+    - `test/` — `dev_login.php`, `loyalty_rules_test.php`
+    - `index.php`, `tests.http`
+- `frontend/`
+    - `lib/`
+        - `core/` — `constants/` (`api_constants.dart`, `app_colors.dart`), `services/` (`api_client_factory.dart`, `api_client_factory_web.dart`, `api_service.dart`), `utils/currency_formatter.dart`
+        - `models/` — `addon_model.dart`, `cart_item_model.dart`, `combo_model.dart`, `loyalty_model.dart`, `member_models.dart`, `menu_item_model.dart`, `order_model.dart`, `user_model.dart`
+        - `providers/` — `auth_provider.dart`, `cart_provider.dart`, `catalog_provider.dart`, `member_provider.dart`, `order_provider.dart`
+        - `screens/`
+            - `admin/` — `admin_dashboard_screen.dart`, `dashboard_screen.dart`
+            - `auth/` — `login_screen.dart`, `register_screen.dart`
+            - `customer/` — `cart_screen.dart`, `checkout_screen.dart`, `combo_customise_screen.dart`, `combo_screen.dart`, `customer_shell.dart`, `item_customise_screen.dart`, `menu_screen.dart`, `profile_screen.dart`, `ticket_screen.dart`
+            - `pos/` — `live_queue_screen.dart`, `pos_walkin_screen.dart`
+            - `runner/` — `runner_delivery_screen.dart`
+        - `services/` — `admin_api_service.dart`, `member_service.dart`
+        - `widgets/` — `cravelab_app_bar.dart`, `four_digit_code_box.dart`, `menu_item_card.dart`, `order_receipt_dialog.dart`, `status_badge.dart`
+        - `main.dart`
+    - `test/` — `widget_test.dart`
+    - `web/` — `favicon.png`, `icons/` (`Icon-192.png`, `Icon-512.png`, `Icon-maskable-192.png`, `Icon-maskable-512.png`), `index.html`, `manifest.json`
+    - `README.md`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `devtools_options.yaml`, `.gitignore`, `.metadata`
 
 ---
 
