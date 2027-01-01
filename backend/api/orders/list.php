@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/cors.php';
-require_once __DIR__ . '/../../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -25,18 +24,61 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+$userId = $_SESSION['user_id'] ?? null;
 $role = strtolower((string) ($_SESSION['role'] ?? ''));
-if (empty($_SESSION['user_id']) || $role === '' || $role === 'customer') {
-    http_response_code(401);
-    echo json_encode(['status' => 'error', 'message' => 'Unauthorized crew access.']);
-    exit;
-}
 session_write_close();
 
+if ($userId === null || !is_numeric($userId) || (int) $userId <= 0) {
+    http_response_code(401);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'not_logged_in',
+        'message' => 'Session expired or not logged in. Please sign in as Crew again.',
+    ]);
+    exit;
+}
+
+if (!in_array($role, ['crew', 'admin', 'runner'], true)) {
+    http_response_code(403);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'forbidden',
+        'message' => 'Signed in as "' . ($role ?: 'unknown') . '", not Crew. Keep Crew and Customer in separate browser windows.',
+    ]);
+    exit;
+}
+
 try {
-    $pdo = Database::getConnection();
+    $dbFile = __DIR__ . '/../../config/database.php';
+    if (!is_file($dbFile)) {
+        throw new RuntimeException('config/database.php not found.');
+    }
+
+    $dbReturn = require_once $dbFile;
+
+    if (class_exists('Database') && method_exists('Database', 'getConnection')) {
+        $pdo = Database::getConnection();
+    } elseif ($dbReturn instanceof PDO) {
+        $pdo = $dbReturn;
+    } elseif (function_exists('get_pdo')) {
+        $pdo = get_pdo();
+    } elseif (function_exists('db')) {
+        $pdo = db();
+    } elseif (isset($pdo) && $pdo instanceof PDO) {
+        // already set by database.php
+    } elseif (isset($conn) && $conn instanceof PDO) {
+        $pdo = $conn;
+    } elseif (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+        $pdo = $GLOBALS['pdo'];
+    } else {
+        throw new RuntimeException('No PDO connection helper found in config/database.php.');
+    }
+
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
     $stmt = $pdo->query("
-        SELECT o.*, u.full_name AS customer_full_name, r.full_name AS runner_full_name
+        SELECT o.*, u.full_name AS customer_full_name, u.phone_number AS customer_phone, r.full_name AS runner_full_name
         FROM orders o
         LEFT JOIN users u ON o.user_id = u.user_id
         LEFT JOIN users r ON o.runner_id = r.user_id
@@ -117,7 +159,7 @@ try {
             'order_id' => (string) ($row['order_code'] ?: $oid),
             'source' => strtoupper((string) ($row['order_source'] ?? 'ONLINE')),
             'customer_name' => (string) ($row['customer_full_name'] ?? 'Customer'),
-            'customer_phone' => '',
+            'customer_phone' => trim((string) ($row['customer_phone'] ?? '')),
             'items' => $groupedItems[$oid] ?? [],
             'fulfilment_method' => $fulfillment,
             'fulfilment_detail' => $detail,
@@ -139,5 +181,10 @@ try {
 } catch (Throwable $e) {
     error_log('[CraveLab crew list] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['status' => 'error', 'message' => 'Failed to load kitchen queue.']);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Failed to load kitchen queue.',
+        // TEMPORARY for debugging only — uncomment if 500 returns, then comment back out
+        // 'detail' => $e->getMessage(),
+    ]);
 }

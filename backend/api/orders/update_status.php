@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/cors.php';
-require_once __DIR__ . '/../../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -25,13 +24,29 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+$userId = $_SESSION['user_id'] ?? null;
 $role = strtolower((string) ($_SESSION['role'] ?? ''));
-if (empty($_SESSION['user_id']) || $role === '' || $role === 'customer') {
+session_write_close();
+
+if ($userId === null || !is_numeric($userId) || (int) $userId <= 0) {
     http_response_code(401);
-    echo json_encode(['status' => 'error', 'message' => 'Unauthorized crew access.']);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'not_logged_in',
+        'message' => 'Session expired or not logged in. Please sign in as Crew again.',
+    ]);
     exit;
 }
-session_write_close();
+
+if (!in_array($role, ['crew', 'admin', 'runner'], true)) {
+    http_response_code(403);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'forbidden',
+        'message' => 'Signed in as "' . ($role ?: 'unknown') . '", not Crew. Keep Crew and Customer in separate browser windows.',
+    ]);
+    exit;
+}
 
 $rawBody = (string) file_get_contents('php://input');
 $input = json_decode($rawBody, true);
@@ -67,7 +82,28 @@ if ($orderRef === '' || $status === null) {
 }
 
 try {
-    $pdo = Database::getConnection();
+    $dbFile = __DIR__ . '/../../config/database.php';
+    if (!is_file($dbFile)) {
+        throw new RuntimeException('config/database.php not found.');
+    }
+
+    $dbReturn = require_once $dbFile;
+
+    if (class_exists('Database') && method_exists('Database', 'getConnection')) {
+        $pdo = Database::getConnection();
+    } elseif ($dbReturn instanceof PDO) {
+        $pdo = $dbReturn;
+    } elseif (function_exists('db')) {
+        $pdo = db();
+    } elseif (isset($pdo) && $pdo instanceof PDO) {
+        // already provided by database.php
+    } else {
+        throw new RuntimeException('No PDO connection helper found in config/database.php.');
+    }
+
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
     $stmt = $pdo->prepare("
         UPDATE orders
         SET order_status = :status
@@ -78,10 +114,10 @@ try {
     $check = $pdo->prepare("
         SELECT order_id, order_code, order_status
         FROM orders
-        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :ref
+        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :id
         LIMIT 1
     ");
-    $check->execute([':ref' => $orderRef]);
+    $check->execute([':ref' => $orderRef, ':id' => $orderRef]);
     $updated = $check->fetch(PDO::FETCH_ASSOC);
 
     if (!$updated) {
@@ -107,5 +143,10 @@ try {
 } catch (Throwable $e) {
     error_log('[CraveLab update_status] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['status' => 'error', 'message' => 'Failed to update order status: ' . $e->getMessage()]);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Failed to update order status.',
+        // TEMPORARY for debugging only — uncomment if another 500 appears, then comment back out
+        // 'detail' => $e->getMessage(),
+    ]);
 }
