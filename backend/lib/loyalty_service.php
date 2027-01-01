@@ -34,10 +34,10 @@ function sync_loyalty_account(PDO $pdo, int $userId): void
     $stamps = stamp_balance($pdo, $userId);
     $credit = cents_to_money(credit_balance_cents($pdo, $userId));
     $sync = $pdo->prepare(
-        'INSERT INTO loyalty_accounts (user_id, stamps_balance, web_credit)
+        'INSERT INTO loyalty_accounts (user_id, stamp_balance, web_credit)
          VALUES (:u, :s, :c)
          ON DUPLICATE KEY UPDATE
-           stamps_balance = VALUES(stamps_balance),
+           stamp_balance = VALUES(stamp_balance),
            web_credit = VALUES(web_credit)'
     );
     $sync->execute([':u' => $userId, ':s' => $stamps, ':c' => $credit]);

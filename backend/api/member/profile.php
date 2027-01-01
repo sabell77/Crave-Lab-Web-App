@@ -53,7 +53,7 @@ try {
         fail(409, 'phone_taken', 'That mobile number is already used by another account.', ['phone' => 'That mobile number is already used by another account.']);
     }
 
-    $upd = $pdo->prepare('UPDATE users SET full_name = :n, phone_number = :p, default_delivery_location = :1 WHERE user_id = :uid');
+    $upd = $pdo->prepare('UPDATE users SET full_name = :n, phone_number = :p, default_delivery_location = :default_location WHERE user_id = :uid');
     $upd->execute([
         ':n'   => $clean['name'],
         ':p'   => $clean['phone'],
