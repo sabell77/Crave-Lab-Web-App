@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class ApiConstants {
   // Update this single URL when deploying to live hosting
   static const String baseUrl = kDebugMode
