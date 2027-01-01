@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/addon_model.dart';
 import '../../models/combo_model.dart';
 import '../../providers/catalog_provider.dart';
 
@@ -22,15 +23,20 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
   final Map<int, String> _iceLevels = {};
   final Map<int, Set<int>> _selectedAddons = {};
 
-  double _calculateAddonTotal(List<dynamic> addons) {
+  double _calculateAddonTotal(List<Addon> addons) {
     double total = 0;
 
     for (int index = 0; index < widget.combo.items.length; index++) {
-      final quantity = widget.combo.items[index].quantity;
+      final comboItem = widget.combo.items[index];
+      final quantity = comboItem.quantity;
       final selectedIds = _selectedAddons[index] ?? {};
+      final allowedAddons = Addon.filterForCategory(
+        addons,
+        comboItem.menuItem.category,
+      );
 
-      for (final addon in addons) {
-        if (selectedIds.contains(addon.addonId) && addon.isAvailable) {
+      for (final addon in allowedAddons) {
+        if (selectedIds.contains(addon.addonId)) {
           total += addon.price * quantity;
         }
       }
@@ -83,7 +89,7 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
                     const SizedBox(height: 12),
                     ...List.generate(
                       widget.combo.items.length,
-                      (index) => _buildItemCustomisation(
+                          (index) => _buildItemCustomisation(
                         index,
                         widget.combo.items[index],
                         availableAddons,
@@ -95,7 +101,7 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
                   ],
                 ),
               ),
-              _buildConfirmButton(finalPrice),
+              _buildConfirmButton(finalPrice, availableAddons),
             ],
           ),
         );
@@ -153,10 +159,10 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
   }
 
   Widget _buildItemCustomisation(
-    int index,
-    ComboItem comboItem,
-    List<dynamic> availableAddons,
-  ) {
+      int index,
+      ComboItem comboItem,
+      List<Addon> availableAddons,
+      ) {
     final item = comboItem.menuItem;
     final temperature = item.temperature.trim().toLowerCase();
 
@@ -169,6 +175,8 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
     final selectedIce = _iceLevels[index] ?? 'Normal Ice';
 
     final selectedAddonIds = _selectedAddons[index] ?? <int>{};
+
+    final itemAddons = Addon.filterForCategory(availableAddons, item.category);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -240,13 +248,13 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
           const SizedBox(height: 18),
           const Text('Add-ons', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          if (availableAddons.isEmpty)
+          if (itemAddons.isEmpty)
             const Text(
-              'No add-ons currently available.',
+              'No add-ons available for this item.',
               style: TextStyle(color: Colors.grey),
             )
           else
-            ...availableAddons.map((addon) {
+            ...itemAddons.map((addon) {
               final selected = selectedAddonIds.contains(addon.addonId);
 
               return CheckboxListTile(
@@ -368,7 +376,7 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
     );
   }
 
-  Widget _buildConfirmButton(double finalPrice) {
+  Widget _buildConfirmButton(double finalPrice, List<Addon> availableAddons) {
     return Container(
       padding: const EdgeInsets.all(16),
       color: Colors.white,
@@ -385,8 +393,8 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
           ),
           onPressed: () {
             final customisedItems = List.generate(widget.combo.items.length, (
-              index,
-            ) {
+                index,
+                ) {
               final comboItem = widget.combo.items[index];
 
               final temperature = comboItem.menuItem.temperature
@@ -397,6 +405,11 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
 
               final isIced = temperature == 'iced';
 
+              final allowedIds = Addon.filterForCategory(
+                availableAddons,
+                comboItem.menuItem.category,
+              ).map((addon) => addon.addonId).toSet();
+
               return {
                 'item_id': comboItem.menuItem.itemId,
                 'item_name': comboItem.menuItem.name,
@@ -405,7 +418,9 @@ class _ComboCustomiseScreenState extends State<ComboCustomiseScreen> {
                 'ice_level': isIced
                     ? (_iceLevels[index] ?? 'Normal Ice')
                     : null,
-                'addon_ids': (_selectedAddons[index] ?? <int>{}).toList(),
+                'addon_ids': (_selectedAddons[index] ?? <int>{})
+                    .where(allowedIds.contains)
+                    .toList(),
               };
             });
 

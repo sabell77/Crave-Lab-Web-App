@@ -167,9 +167,10 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
       builder: (ctx) {
         return Consumer<CatalogProvider>(
           builder: (ctx, catalog, _) {
-            final availableAddons = catalog.addons
-                .where((addon) => addon.isAvailable)
-                .toList();
+            final availableAddons = Addon.filterForCategory(
+              catalog.addons,
+              item.category,
+            );
 
             return StatefulBuilder(
               builder: (ctx, setDialogState) {
@@ -443,9 +444,10 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
       builder: (ctx) {
         return Consumer<CatalogProvider>(
           builder: (ctx, catalog, _) {
-            final availableAddons = catalog.addons
-                .where((addon) => addon.isAvailable)
-                .toList();
+            final availableAddons = Addon.filterForCategories(
+              catalog.addons,
+              combo.items.map((comboItem) => comboItem.menuItem.category),
+            );
 
             return StatefulBuilder(
               builder: (ctx, setDialogState) {
