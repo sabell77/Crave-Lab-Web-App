@@ -43,7 +43,7 @@ class CafeOrder {
   final double deliveryFee;
   final double totalPayable;
   final String paymentMethod;
-  String status; // 'Preparing' | 'Ready for Pickup' | 'Ready for Delivery' | 'Out for Delivery' | 'Completed'
+  String status;
   String? runnerName;
   final String pinCode;
   int verifyAttempts;
@@ -104,88 +104,7 @@ class CafeOrder {
 
 /// Shared state across LiveQueueScreen, PosWalkinScreen, and RunnerDeliveryScreen
 class CraveLabOrderStore {
-  static final List<CafeOrder> orders = [
-    CafeOrder(
-      orderId: 'CL-8842',
-      source: 'ONLINE',
-      customerName: 'Victoria Natasha',
-      customerPhone: '+60 11-2345 6789',
-      items: const [
-        CafeOrderItem(
-          name: 'Iced Matcha Latte',
-          details: 'Iced • 50% Sugar • Regular Ice • +1x Pearl / Boba',
-          qty: 1,
-          total: 12.50,
-        ),
-        CafeOrderItem(
-          name: 'Burnt Cheesecake',
-          details: 'Dessert',
-          qty: 1,
-          total: 12.00,
-        ),
-      ],
-      fulfilmentMethod: 'pickup',
-      fulfilmentDetail: 'Store Pickup (11:45 AM)',
-      subtotal: 24.50,
-      discountTotal: 4.90,
-      totalPayable: 19.60,
-      paymentMethod: "Touch 'n Go eWallet",
-      status: 'Preparing',
-      pinCode: '1306',
-      timestamp: '11:32 AM',
-    ),
-    CafeOrder(
-      orderId: 'CL-8841',
-      source: 'ONLINE',
-      customerName: 'Aiman Hakim',
-      customerPhone: '+60 13-889 1022',
-      items: const [
-        CafeOrderItem(
-          name: 'Study Break Pack (Combo)',
-          details: 'Classic Milk Tea (30% Sugar) + Classic Chocolate Brownie',
-          qty: 1,
-          total: 13.50,
-        ),
-        CafeOrderItem(
-          name: 'Iced Americano',
-          details: 'Iced • 0% Sugar • Extra Ice',
-          qty: 1,
-          total: 8.00,
-        ),
-      ],
-      fulfilmentMethod: 'delivery',
-      fulfilmentDetail: 'Main Library Lobby (CAIS)',
-      subtotal: 21.50,
-      deliveryFee: 2.00,
-      totalPayable: 23.50,
-      paymentMethod: 'DuitNow QR',
-      status: 'Ready for Delivery',
-      pinCode: '4921',
-      timestamp: '11:25 AM',
-    ),
-    CafeOrder(
-      orderId: 'CL-8840',
-      source: 'WALK-IN',
-      customerName: 'Walk-In Counter #14',
-      customerPhone: 'Counter',
-      items: const [
-        CafeOrderItem(
-          name: 'Café Latte',
-          details: 'Hot • 50% Sugar',
-          qty: 2,
-          total: 18.00,
-        ),
-      ],
-      fulfilmentMethod: 'pickup',
-      fulfilmentDetail: 'Counter Immediate',
-      subtotal: 18.00,
-      totalPayable: 18.00,
-      paymentMethod: 'Cash',
-      status: 'Ready for Pickup',
-      pinCode: '7750',
-      timestamp: '11:18 AM',
-    ),
-  ];
+  static final List<CafeOrder> orders = [];
 }
 
 class LiveQueueScreen extends StatefulWidget {
@@ -206,13 +125,14 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
   Timer? _pollTimer;
   String _selectedFilter = 'All'; // 'All' | 'Preparing' | 'Ready'
   bool _isSyncing = false;
+  String? _syncError;
 
   @override
   void initState() {
     super.initState();
     _syncOrdersFromBackend();
     _pollTimer = Timer.periodic(
-      const Duration(seconds: 10),
+      const Duration(seconds: 5),
           (_) => _syncOrdersFromBackend(),
     );
   }
@@ -234,20 +154,24 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
             .toList();
         if (mounted) {
           setState(() {
+            _syncError = null;
             CraveLabOrderStore.orders
               ..clear()
               ..addAll(fetched);
           });
         }
       }
-    } catch (_) {
-      // Fall back seamlessly to local CraveLabOrderStore when API endpoint is offline
+    } catch (e) {
+      if (mounted) {
+        setState(() => _syncError = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _isSyncing = false);
     }
   }
 
   Future<void> _markOrderReady(CafeOrder order) async {
+    final previousStatus = order.status;
     final nextStatus = order.fulfilmentMethod == 'delivery'
         ? 'Ready for Delivery'
         : 'Ready for Pickup';
@@ -259,15 +183,25 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
         'order_id': order.orderId,
         'status': nextStatus,
       });
-    } catch (_) {}
 
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Order #${order.orderId} marked "$nextStatus"'),
-        backgroundColor: _espresso,
-      ),
-    );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Order #${order.orderId} marked "$nextStatus"'),
+          backgroundColor: _espresso,
+        ),
+      );
+      await _syncOrdersFromBackend();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => order.status = previousStatus);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Update failed for #${order.orderId}: $e'),
+          backgroundColor: _terracotta,
+        ),
+      );
+    }
   }
 
   Future<void> _openVerifyPinDialog(CafeOrder order) async {
@@ -428,14 +362,21 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
                           return;
                         }
 
-                        setState(() => order.status = 'Completed');
                         try {
                           await ApiService.post(
                             '${ApiConstants.baseUrl}/orders/verify_pin.php',
                             {'order_id': order.orderId, 'pin': entered},
                           );
-                        } catch (_) {}
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setDialogState(() => errorText = e.toString());
+                          }
+                          return;
+                        }
 
+                        if (mounted) {
+                          setState(() => order.status = 'Completed');
+                        }
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -465,18 +406,18 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
   @override
   Widget build(BuildContext context) {
     final activeOrders = CraveLabOrderStore.orders
-        .where((o) => o.status != 'Completed')
+        .where((o) => o.status.toLowerCase() != 'completed' && o.status.toLowerCase() != 'cancelled')
         .where((o) {
-      if (_selectedFilter == 'Preparing') return o.status == 'Preparing';
+      final lower = o.status.toLowerCase();
+      if (_selectedFilter == 'Preparing') return lower == 'preparing';
       if (_selectedFilter == 'Ready') {
-        return o.status == 'Ready for Pickup' ||
-            o.status == 'Ready for Delivery';
+        return lower.startsWith('ready') || lower == 'out for delivery';
       }
       return true;
     }).toList();
 
     final completedOrders = CraveLabOrderStore.orders
-        .where((o) => o.status == 'Completed')
+        .where((o) => o.status.toLowerCase() == 'completed')
         .toList();
 
     return Scaffold(
@@ -489,7 +430,7 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const PosWalkinScreen()),
-              ).then((_) => setState(() {}));
+              ).then((_) => _syncOrdersFromBackend());
             },
             icon: const Icon(Icons.point_of_sale_rounded,
                 size: 18, color: _caramel),
@@ -526,6 +467,35 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_syncError != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.warning_amber_rounded,
+                                color: _terracotta, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Queue sync error: $_syncError — Keep Crew and Customer logged in using separate browser windows (e.g. Incognito for Customer).',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _terracotta,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -678,7 +648,7 @@ class _LiveQueueScreenState extends State<LiveQueueScreen> {
 
   Widget _buildOrderCard(CafeOrder order) {
     final isOnline = order.source == 'ONLINE';
-    final isPreparing = order.status == 'Preparing';
+    final isPreparing = order.status.toLowerCase() == 'preparing';
 
     return Container(
       padding: const EdgeInsets.all(16),
