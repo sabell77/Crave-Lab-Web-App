@@ -31,9 +31,17 @@ try {
         $price = $body['price'] ?? null;
         $description = isset($body['description']) ? trim((string) $body['description']) : null;
         $imageUrl = isset($body['image_url']) ? trim((string) $body['image_url']) : null;
-        $isAvailable = isset($body['is_available']) ? (int) (bool) $body['is_available'] : 1;
+        $availRaw = $body['is_available'] ?? true;
+        $isAvailable = filter_var($availRaw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
-        if ($name === '' || !in_array($category, $allowedCategories, true) || !in_array($temperature, $allowedTemps, true) || !is_numeric($price) || (float) $price < 0) {
+        if (
+            $name === ''
+            || !in_array($category, $allowedCategories, true)
+            || !in_array($temperature, $allowedTemps, true)
+            || !is_numeric($price)
+            || (float) $price < 0
+            || $isAvailable === null
+        ) {
             fail(422, 'validation_error', 'Invalid menu item fields.');
         }
 
@@ -48,7 +56,7 @@ try {
             'price' => number_format((float) $price, 2, '.', ''),
             'description' => $description !== '' ? $description : null,
             'image_url' => $imageUrl !== '' ? $imageUrl : null,
-            'is_available' => $isAvailable,
+            'is_available' => $isAvailable ? 1 : 0,
         ]);
 
         ok(['item_id' => (int) $pdo->lastInsertId(), 'created' => true], 201);
@@ -59,9 +67,16 @@ try {
         if ($itemId === null || !is_numeric($itemId) || (int) $itemId <= 0) {
             fail(422, 'invalid_id', 'Valid item_id is required.');
         }
+        $id = (int) $itemId;
+
+        $existsStmt = $pdo->prepare('SELECT item_id FROM menu_items WHERE item_id = :item_id');
+        $existsStmt->execute(['item_id' => $id]);
+        if (!$existsStmt->fetchColumn()) {
+            fail(404, 'not_found', 'Menu item not found.');
+        }
 
         $fields = [];
-        $params = ['item_id' => (int) $itemId];
+        $params = ['item_id' => $id];
 
         if (isset($body['name'])) {
             $name = trim((string) $body['name']);
@@ -93,16 +108,22 @@ try {
             $params['price'] = number_format((float) $body['price'], 2, '.', '');
         }
         if (array_key_exists('description', $body)) {
+            $description = $body['description'] !== null ? trim((string) $body['description']) : null;
             $fields[] = 'description = :description';
-            $params['description'] = $body['description'] !== null ? trim((string) $body['description']) : null;
+            $params['description'] = $description !== '' ? $description : null;
         }
         if (array_key_exists('image_url', $body)) {
+            $imageUrl = $body['image_url'] !== null ? trim((string) $body['image_url']) : null;
             $fields[] = 'image_url = :image_url';
-            $params['image_url'] = $body['image_url'] !== null ? trim((string) $body['image_url']) : null;
+            $params['image_url'] = $imageUrl !== '' ? $imageUrl : null;
         }
         if (isset($body['is_available'])) {
+            $isAvailable = filter_var($body['is_available'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isAvailable === null) {
+                fail(422, 'validation_error', 'Invalid availability value.');
+            }
             $fields[] = 'is_available = :is_available';
-            $params['is_available'] = (int) (bool) $body['is_available'];
+            $params['is_available'] = $isAvailable ? 1 : 0;
         }
 
         if (count($fields) === 0) {
@@ -113,7 +134,7 @@ try {
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
 
-        ok(['item_id' => (int) $itemId, 'updated' => true]);
+        ok(['item_id' => $id, 'updated' => true]);
     }
 
     // DELETE
@@ -121,11 +142,39 @@ try {
     if ($itemId === null || !is_numeric($itemId) || (int) $itemId <= 0) {
         fail(422, 'invalid_id', 'Valid item_id is required.');
     }
+    $id = (int) $itemId;
+
+    $existsStmt = $pdo->prepare('SELECT item_id FROM menu_items WHERE item_id = :item_id');
+    $existsStmt->execute(['item_id' => $id]);
+    if (!$existsStmt->fetchColumn()) {
+        fail(404, 'not_found', 'Menu item not found.');
+    }
+
+    // Prevent ON DELETE CASCADE from silently removing items out of combos
+    $comboStmt = $pdo->prepare('SELECT COUNT(DISTINCT combo_id) FROM combo_items WHERE item_id = :item_id');
+    $comboStmt->execute(['item_id' => $id]);
+    $comboCount = (int) $comboStmt->fetchColumn();
+    if ($comboCount > 0) {
+        fail(
+            409,
+            'in_combo',
+            'This item is part of ' . $comboCount . ' combo deal(s). Remove it from those combos first or mark it SOLD OUT instead.'
+        );
+    }
 
     $stmt = $pdo->prepare('DELETE FROM menu_items WHERE item_id = :item_id');
-    $stmt->execute(['item_id' => (int) $itemId]);
+    $stmt->execute(['item_id' => $id]);
 
-    ok(['item_id' => (int) $itemId, 'deleted' => true]);
+    if ($stmt->rowCount() === 0) {
+        fail(404, 'not_found', 'Menu item not found.');
+    }
+
+    ok(['item_id' => $id, 'deleted' => true]);
+} catch (PDOException $e) {
+    if ($method === 'DELETE' && $e->getCode() === '23000') {
+        fail(409, 'in_use', 'Cannot delete this item because it is referenced by other records. Mark it SOLD OUT instead.');
+    }
+    fail_server_error($e);
 } catch (Throwable $e) {
     fail_server_error($e);
 }

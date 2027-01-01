@@ -991,8 +991,101 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
       );
     }).toList();
 
+    String savedOrderId = newOrderId;
+    String savedPinCode = pinCode;
+
+    try {
+      final dynamic res = await ApiService.post(
+        '${ApiConstants.baseUrl}/orders/create_walkin.php',
+        {
+          'order_id': newOrderId,
+          'customer_name': counterLabel,
+          'payment_method': _paymentMethod,
+          'total_payable': total,
+          'pin_code': pinCode,
+          'items': _posCart.map((line) {
+            final basePayload = <String, dynamic>{
+              'is_combo': line.isCombo,
+              'name': line.displayName,
+              'addon_ids': line.addons.map((a) => a.addonId).toList(),
+              'addons': line.addons
+                  .map((a) => {
+                'addon_id': a.addonId,
+                'name': a.name,
+                'price': a.price,
+              })
+                  .toList(),
+              'details': line.details,
+              'unit_price': double.parse(line.unitPrice.toStringAsFixed(2)),
+              'qty': line.qty,
+              'total': double.parse(
+                (line.unitPrice * line.qty).toStringAsFixed(2),
+              ),
+            };
+
+            if (line.isCombo) {
+              basePayload['combo_items'] = line.combo!.items
+                  .asMap()
+                  .entries
+                  .map((e) => {
+                'item_id': e.value.menuItem.itemId,
+                'name': e.value.menuItem.name,
+                'qty': e.value.quantity,
+                'customisation':
+                line.comboItemCustomisations[e.key] ?? '',
+              })
+                  .toList();
+            } else {
+              basePayload['item_id'] = line.item!.itemId;
+              basePayload['sweetness'] = line.sweetness;
+              basePayload['ice_level'] = line.iceLevel;
+            }
+
+            return basePayload;
+          }).toList(),
+        },
+      );
+
+      if (res is Map) {
+        final failed = res['success'] == false || res['status'] == 'error';
+        if (failed) {
+          final err = res['error'];
+          final msg = (err is Map ? err['message'] : null) ??
+              res['message'] ??
+              'Server rejected walk-in order.';
+          throw Exception(msg.toString());
+        }
+
+        final data = res['data'] is Map ? res['data'] as Map : res;
+        final serverOrderId = data['order_code'] ?? data['order_id'];
+        final serverPin = data['pin_code'] ?? data['handover_pin'];
+        if (serverOrderId != null &&
+            serverOrderId.toString().trim().isNotEmpty) {
+          savedOrderId = serverOrderId.toString().trim();
+        }
+        if (serverPin != null && serverPin.toString().trim().isNotEmpty) {
+          savedPinCode = serverPin.toString().trim();
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to save walk-in order: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+          backgroundColor: _terracotta,
+        ),
+      );
+      return;
+    }
+
+    final displayOrderId =
+    savedOrderId.startsWith('#') ? savedOrderId : '#$savedOrderId';
+
     final createdOrder = CafeOrder(
-      orderId: newOrderId,
+      orderId: savedOrderId,
       source: 'WALK-IN',
       customerName: counterLabel,
       customerPhone: 'Counter',
@@ -1003,61 +1096,9 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
       totalPayable: total,
       paymentMethod: _paymentMethod,
       status: 'Preparing',
-      pinCode: pinCode,
+      pinCode: savedPinCode,
       timestamp: 'Just now',
     );
-
-    try {
-      await ApiService.post('${ApiConstants.baseUrl}/orders/create_walkin.php', {
-        'order_id': newOrderId,
-        'customer_name': counterLabel,
-        'payment_method': _paymentMethod,
-        'total_payable': total,
-        'pin_code': pinCode,
-        'items': _posCart.map((line) {
-          final basePayload = <String, dynamic>{
-            'is_combo': line.isCombo,
-            'name': line.displayName,
-            'addon_ids': line.addons.map((a) => a.addonId).toList(),
-            'addons': line.addons
-                .map((a) => {
-              'addon_id': a.addonId,
-              'name': a.name,
-              'price': a.price,
-            })
-                .toList(),
-            'details': line.details,
-            'unit_price': double.parse(line.unitPrice.toStringAsFixed(2)),
-            'qty': line.qty,
-            'total': double.parse(
-              (line.unitPrice * line.qty).toStringAsFixed(2),
-            ),
-          };
-
-          if (line.isCombo) {
-            basePayload['combo_items'] = line.combo!.items
-                .asMap()
-                .entries
-                .map((e) => {
-              'item_id': e.value.menuItem.itemId,
-              'name': e.value.menuItem.name,
-              'qty': e.value.quantity,
-              'customisation':
-              line.comboItemCustomisations[e.key] ?? '',
-            })
-                .toList();
-          } else {
-            basePayload['item_id'] = line.item!.itemId;
-            basePayload['sweetness'] = line.sweetness;
-            basePayload['ice_level'] = line.iceLevel;
-          }
-
-          return basePayload;
-        }).toList(),
-      });
-    } catch (_) {
-      // Continues with local queue update when offline
-    }
 
     CraveLabOrderStore.orders.insert(0, createdOrder);
 
@@ -1080,7 +1121,7 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Order #$newOrderId ($_paymentMethod) is now in the Live Kitchen Queue.',
+              'Order $displayOrderId ($_paymentMethod) is now in the Live Kitchen Queue.',
               style: const TextStyle(fontSize: 13, color: Color(0xFF57534E)),
             ),
             const SizedBox(height: 14),
@@ -1105,7 +1146,7 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    pinCode,
+                    savedPinCode,
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 30,
@@ -1314,7 +1355,8 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
                         : const Color(0xFFF5F5F4),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: available ? _caramel.withValues(alpha: 0.45) : _sand,
+                      color:
+                      available ? _caramel.withValues(alpha: 0.45) : _sand,
                     ),
                   ),
                   child: Column(
@@ -1577,7 +1619,7 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _posCart.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (_, idx) {
                 final line = _posCart[idx];
                 return Container(
@@ -1724,13 +1766,37 @@ class _PosWalkinScreenState extends State<PosWalkinScreen> {
                 ),
               ),
               onPressed: _isSubmitting ? null : _submitWalkInOrder,
-              child: Row(
+              child: _isSubmitting
+                  ? const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(width: 10),
+                  Text(
+                    'Submitting...',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              )
+                  : Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
                     'Submit Walk-In Order',
-                    style:
-                    TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   Text(
                     'RM ${_posTotal.toStringAsFixed(2)}',

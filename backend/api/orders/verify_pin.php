@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/cors.php';
-require_once __DIR__ . '/../../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -25,13 +24,29 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+$userId = $_SESSION['user_id'] ?? null;
 $role = strtolower((string) ($_SESSION['role'] ?? ''));
-if (empty($_SESSION['user_id']) || $role === '' || $role === 'customer') {
+session_write_close();
+
+if ($userId === null || !is_numeric($userId) || (int) $userId <= 0) {
     http_response_code(401);
-    echo json_encode(['status' => 'error', 'message' => 'Unauthorized crew access.']);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'not_logged_in',
+        'message' => 'Session expired or not logged in. Please sign in as Crew again.',
+    ]);
     exit;
 }
-session_write_close();
+
+if (!in_array($role, ['crew', 'admin', 'runner'], true)) {
+    http_response_code(403);
+    echo json_encode([
+        'status' => 'error',
+        'code' => 'forbidden',
+        'message' => 'Signed in as "' . ($role ?: 'unknown') . '", not Crew. Keep Crew and Customer in separate browser windows.',
+    ]);
+    exit;
+}
 
 $input = json_decode((string) file_get_contents('php://input'), true) ?? [];
 $orderRef = trim((string) ($input['order_id'] ?? ''));
@@ -44,7 +59,28 @@ if ($orderRef === '' || preg_match('/^\d{4}$/', $pin) !== 1) {
 }
 
 try {
-    $pdo = Database::getConnection();
+    $dbFile = __DIR__ . '/../../config/database.php';
+    if (!is_file($dbFile)) {
+        throw new RuntimeException('config/database.php not found.');
+    }
+
+    $dbReturn = require_once $dbFile;
+
+    if (class_exists('Database') && method_exists('Database', 'getConnection')) {
+        $pdo = Database::getConnection();
+    } elseif ($dbReturn instanceof PDO) {
+        $pdo = $dbReturn;
+    } elseif (function_exists('db')) {
+        $pdo = db();
+    } elseif (isset($pdo) && $pdo instanceof PDO) {
+        // already provided by database.php
+    } else {
+        throw new RuntimeException('No PDO connection helper found in config/database.php.');
+    }
+
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
     $stmt = $pdo->prepare("
         SELECT order_id, four_digit_code
         FROM orders
@@ -60,7 +96,7 @@ try {
         exit;
     }
 
-    if ((string) $order['four_digit_code'] !== $pin) {
+    if (trim((string) ($order['four_digit_code'] ?? '')) !== $pin) {
         http_response_code(422);
         echo json_encode(['status' => 'error', 'message' => 'Incorrect 4-digit handover PIN.']);
         exit;
@@ -73,5 +109,10 @@ try {
 } catch (Throwable $e) {
     error_log('[CraveLab verify_pin] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['status' => 'error', 'message' => 'PIN verification failed.']);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'PIN verification failed.',
+        // TEMPORARY for debugging only — uncomment if another 500 appears, then comment back out
+        // 'detail' => $e->getMessage(),
+    ]);
 }
