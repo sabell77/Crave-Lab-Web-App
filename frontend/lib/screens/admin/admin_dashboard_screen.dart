@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../providers/auth_provider.dart';
 import '../../../services/admin_api_service.dart';
+import '../../widgets/order_receipt_dialog.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key, AdminApiService? apiService})
@@ -123,6 +124,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Map<String, dynamic>? _txData;
   int _txRequestId = 0;
 
+  String? _loadingReceiptRef;
+
   final _broadcasts = [
     {
       'title': '2:30 PM Afternoon Slump',
@@ -213,6 +216,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           _loading = false;
           _hasLoadedInitialData = true;
         });
+      }
+    }
+  }
+
+  Future<void> _handleViewReceipt(String orderRef) async {
+    final cleanRef = orderRef.replaceFirst('#', '').trim();
+    if (cleanRef.isEmpty || _loadingReceiptRef != null) return;
+
+    setState(() => _loadingReceiptRef = cleanRef);
+    try {
+      final receipt = await _api.fetchOrderReceipt(cleanRef);
+      if (!mounted) return;
+      await OrderReceiptDialog.show(context, receipt);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: const Color(0xFFD93025),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _loadingReceiptRef = null);
       }
     }
   }
@@ -2417,7 +2444,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final tableWidth =
-                constraints.maxWidth < 960 ? 960.0 : constraints.maxWidth;
+                constraints.maxWidth < 1040 ? 1040.0 : constraints.maxWidth;
 
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -2433,6 +2460,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 flex: 2,
                                 child: Text(
                                   'ORDER ID',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: _textMuted,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 76,
+                                child: Text(
+                                  'RECEIPT',
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -2547,7 +2587,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _buildTxRecordRow(Map<String, dynamic> r) {
-    final code = r['order_code']?.toString() ?? '0';
+    final rawCode = (r['order_code'] ?? '').toString().trim();
+    final orderId = (r['order_id'] ?? '').toString().trim();
+    final receiptRef =
+    (rawCode.isNotEmpty ? rawCode : orderId).replaceFirst('#', '').trim();
+    final code = receiptRef.isNotEmpty ? receiptRef : '0';
+    final isLoadingReceipt =
+        receiptRef.isNotEmpty && _loadingReceiptRef == receiptRef;
     final status = r['order_status']?.toString() ?? 'Unknown';
     final colors = _txStatusColors(status);
 
@@ -2564,6 +2610,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
                 color: _espressoDark,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 76,
+            child: Center(
+              child: isLoadingReceipt
+                  ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: _accentOrange,
+                ),
+              )
+                  : IconButton(
+                tooltip: 'View receipt',
+                icon: const Icon(Icons.receipt_long_outlined, size: 20),
+                color: _accentOrange,
+                onPressed: receiptRef.isEmpty || _loadingReceiptRef != null
+                    ? null
+                    : () => _handleViewReceipt(receiptRef),
               ),
             ),
           ),

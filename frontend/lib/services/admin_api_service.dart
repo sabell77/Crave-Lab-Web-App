@@ -167,4 +167,15 @@ class AdminApiService {
     );
     return _decodeResponse(res);
   }
+
+  Future<Map<String, dynamic>> fetchOrderReceipt(String orderRef) async {
+    final encoded = Uri.encodeQueryComponent(orderRef.replaceFirst('#', '').trim());
+    // Reuse the same authenticated GET helper (with credentials/session cookies)
+    // that calls /admin/transaction_summary.php.
+    final res = await fetchTransactionSummary('/orders/receipt.php?order_code=$encoded');
+    if (res['status'] != 'ok' || res['receipt'] is! Map) {
+      throw Exception(res['message']?.toString() ?? 'Unable to load receipt.');
+    }
+    return Map<String, dynamic>.from(res['receipt'] as Map);
+  }
 }
