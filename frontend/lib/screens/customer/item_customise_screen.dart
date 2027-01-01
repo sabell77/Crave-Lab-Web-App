@@ -46,9 +46,10 @@ class _ItemCustomiseScreenState extends State<ItemCustomiseScreen> {
       ),
       body: Consumer<CatalogProvider>(
         builder: (context, catalog, child) {
-          final availableAddons = catalog.addons
-              .where((addon) => addon.isAvailable)
-              .toList();
+          final availableAddons = Addon.filterForCategory(
+            catalog.addons,
+            widget.item.category,
+          );
 
           final addonTotal = availableAddons
               .where((addon) => _selectedAddons.contains(addon.addonId))
