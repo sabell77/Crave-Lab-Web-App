@@ -24,7 +24,9 @@ void main() {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider()..restoreSession(),
+        ),
         ChangeNotifierProvider(create: (_) => CatalogProvider()),
         ChangeNotifierProvider(create: (_) => CartProvider()),
         ChangeNotifierProvider(create: (_) => OrderProvider()),
@@ -42,6 +44,22 @@ class CraveLabApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasCheckedSession = context.select<AuthProvider, bool>(
+          (auth) => auth.hasCheckedSession,
+    );
+
+    if (!hasCheckedSession) {
+      return const Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: AppColors.oat,
+          child: Center(
+            child: CircularProgressIndicator(color: AppColors.espresso),
+          ),
+        ),
+      );
+    }
+
     return MaterialApp(
       title: 'CraveLab — Campus Café & Ordering',
       debugShowCheckedModeBanner: false,

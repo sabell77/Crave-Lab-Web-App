@@ -7,11 +7,13 @@ import '../models/user_model.dart';
 class AuthProvider extends ChangeNotifier {
   UserModel? _user;
   bool _isLoading = false;
+  bool _hasCheckedSession = false;
   String? _errorMessage;
 
   // Getters
   UserModel? get user => _user;
   bool get isLoading => _isLoading;
+  bool get hasCheckedSession => _hasCheckedSession;
   String? get errorMessage => _errorMessage;
 
   bool get isAuthenticated => _user != null;
@@ -35,6 +37,26 @@ class AuthProvider extends ChangeNotifier {
   void clearError() {
     _errorMessage = null;
     notifyListeners();
+  }
+
+  // Restore active PHP session on app startup / browser refresh
+  Future<void> restoreSession() async {
+    try {
+      final response = await ApiService.get(ApiConstants.profile);
+
+      if (response['status'] == 'ok' && response['user'] is Map) {
+        _user = UserModel.fromJson(
+          Map<String, dynamic>.from(response['user'] as Map),
+        );
+      } else {
+        _user = null;
+      }
+    } catch (_) {
+      _user = null;
+    } finally {
+      _hasCheckedSession = true;
+      notifyListeners();
+    }
   }
 
   // Register new customer
