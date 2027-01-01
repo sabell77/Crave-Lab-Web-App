@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../config/cors.php';
 require_once __DIR__ . '/../../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -33,14 +33,36 @@ if (empty($_SESSION['user_id']) || $role === '' || $role === 'customer') {
 }
 session_write_close();
 
-$input = json_decode((string) file_get_contents('php://input'), true) ?? [];
-$orderRef = trim((string) ($input['order_id'] ?? ''));
-$status = trim((string) ($input['status'] ?? ''));
+$rawBody = (string) file_get_contents('php://input');
+$input = json_decode($rawBody, true);
+if (!is_array($input)) {
+    $input = $_POST;
+}
 
-$allowed = ['Preparing', 'Ready for Pickup', 'Ready for Delivery', 'Out for Delivery', 'Completed', 'Cancelled'];
-if ($orderRef === '' || !in_array($status, $allowed, true)) {
+$orderRef = ltrim(trim((string) ($input['order_id'] ?? $input['order_code'] ?? $input['id'] ?? '')), '#');
+$rawStatus = strtolower(trim((string) ($input['status'] ?? '')));
+
+$statusMap = [
+    'preparing' => 'Preparing',
+    'ready for pickup' => 'Ready for Pickup',
+    'ready_for_pickup' => 'Ready for Pickup',
+    'ready for runner' => 'Ready for Delivery',
+    'ready_for_runner' => 'Ready for Delivery',
+    'ready for delivery' => 'Ready for Delivery',
+    'ready_for_delivery' => 'Ready for Delivery',
+    'out for delivery' => 'Out for Delivery',
+    'out_for_delivery' => 'Out for Delivery',
+    'completed' => 'Completed',
+    'cancelled' => 'Cancelled',
+];
+
+$status = $statusMap[$rawStatus] ?? null;
+if ($orderRef === '' || $status === null) {
     http_response_code(400);
-    echo json_encode(['status' => 'error', 'message' => 'Invalid order ID or status.']);
+    echo json_encode([
+        'status' => 'error',
+        'message' => "Invalid order ID ('$orderRef') or status ('" . ($input['status'] ?? '') . "').",
+    ]);
     exit;
 }
 
@@ -52,9 +74,37 @@ try {
     ");
     $stmt->execute([':status' => $status, ':ref' => $orderRef]);
 
-    echo json_encode(['status' => 'ok', 'message' => "Order #$orderRef updated to $status."]);
+    $check = $pdo->prepare("
+        SELECT order_id, order_code, order_status
+        FROM orders
+        WHERE order_code = :ref OR CAST(order_id AS CHAR) = :ref
+        LIMIT 1
+    ");
+    $check->execute([':ref' => $orderRef]);
+    $updated = $check->fetch(PDO::FETCH_ASSOC);
+
+    if (!$updated) {
+        http_response_code(404);
+        echo json_encode(['status' => 'error', 'message' => "Order #$orderRef not found."]);
+        exit;
+    }
+
+    if ($updated['order_status'] !== $status) {
+        http_response_code(500);
+        echo json_encode([
+            'status' => 'error',
+            'message' => "Database rejected status '$status' (stored '{$updated['order_status']}'). Run ALTER TABLE on orders.order_status.",
+        ]);
+        exit;
+    }
+
+    echo json_encode([
+        'status' => 'ok',
+        'message' => "Order #{$updated['order_code']} updated to {$updated['order_status']}.",
+        'order' => $updated,
+    ]);
 } catch (Throwable $e) {
     error_log('[CraveLab update_status] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['status' => 'error', 'message' => 'Failed to update order status.']);
+    echo json_encode(['status' => 'error', 'message' => 'Failed to update order status: ' . $e->getMessage()]);
 }
